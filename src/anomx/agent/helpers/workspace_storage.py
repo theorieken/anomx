@@ -71,7 +71,15 @@ class WorkspaceStorageMixin:
             return
         handler = runtime.workspace_storage
         assert handler is not None
-        runtime._workspace_usage = handler({"action": "status", "refresh": True})["usage"]
+        # Initial admission and elevated pressure need a fresh measurement.
+        # Ordinary context checks may reuse the host's short-lived observation.
+        previous = runtime._workspace_usage
+        refresh = (
+            not previous.get("available")
+            or not previous.get("complete")
+            or storage_utilization(previous) >= 0.8
+        )
+        runtime._workspace_usage = handler({"action": "status", "refresh": refresh})["usage"]
         if not runtime._workspace_usage.get("available") or not runtime._workspace_usage.get(
             "complete"
         ):

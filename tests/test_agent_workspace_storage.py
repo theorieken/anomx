@@ -50,6 +50,8 @@ def test_threshold_guidance_and_tools(tmp_path, size, wording, available):
     if size < 50:
         assert workspace_storage_prompt(runtime._workspace_usage) == ""
     assert handler.call_args.args[0]["refresh"]
+    runtime.prepare_workspace_request(session)
+    assert handler.call_args.args[0]["refresh"] == (size >= 80)
 
 
 @pytest.mark.parametrize("size", [95, 120])
@@ -184,6 +186,11 @@ def test_context_prepared_once_before_each_model_request(
     monkeypatch.setattr(backend, "_api_key", lambda *_: "test-key")
     prepare = Mock(wraps=runtime.prepare_context_request)
     monkeypatch.setattr(runtime, "prepare_context_request", prepare)
+    builder_method = {"openai": "_openai_tools", "anthropic": "_payload"}.get(provider)
+    builder = None
+    if builder_method is not None:
+        builder = Mock(wraps=getattr(backend, builder_method))
+        monkeypatch.setattr(backend, builder_method, builder)
     requests = []
 
     def measure(_arguments):
@@ -205,6 +212,8 @@ def test_context_prepared_once_before_each_model_request(
     assert backend.generate(session, model, RuntimeCallbacks()) == "Done"
     assert len(requests) == rounds
     assert prepare.call_count == rounds
+    if builder is not None:
+        assert builder.call_count == rounds
 
 
 def test_large_candidate_result_stays_inline_for_restricted_cleanup(tmp_path):

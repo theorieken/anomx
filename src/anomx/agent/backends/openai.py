@@ -93,9 +93,6 @@ class OpenAIBackend(BaseBackend):
                 context_entries = recovered_entries
                 payload = {
                     **payload,
-                    "instructions": self.runtime._instructions(
-                        session_path, include_previous_conversation=False
-                    ),
                     "input": self._openai_messages(
                         [entry.payload for entry in context_entries],
                         model,
@@ -156,9 +153,6 @@ class OpenAIBackend(BaseBackend):
                         )
                     payload = {
                         "model": model,
-                        "instructions": self.runtime._instructions(
-                            session_path, include_previous_conversation=False
-                        ),
                         "input": (
                             self._openai_messages(
                                 [entry.payload for entry in context_entries],
@@ -169,7 +163,6 @@ class OpenAIBackend(BaseBackend):
                             else [{"role": "user", "content": continuation_prompt}]
                         ),
                         "reasoning": reasoning,
-                        "tools": self._openai_tools(),
                         "tool_choice": "auto",
                         "max_tool_calls": OPENAI_MAX_TOOL_CALLS,
                         "stream": True,
@@ -207,9 +200,6 @@ class OpenAIBackend(BaseBackend):
 
             payload = {
                 "model": model,
-                "instructions": self.runtime._instructions(
-                    session_path, include_previous_conversation=False
-                ),
                 "input": (
                     self._openai_messages(
                         [entry.payload for entry in context_entries],
@@ -220,7 +210,6 @@ class OpenAIBackend(BaseBackend):
                     else tool_outputs
                 ),
                 "reasoning": reasoning,
-                "tools": self._openai_tools(),
                 "tool_choice": "auto",
                 "max_tool_calls": OPENAI_MAX_TOOL_CALLS,
                 "stream": True,

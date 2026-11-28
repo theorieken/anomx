@@ -97,10 +97,6 @@ class AnthropicCompatibleBackend(BaseBackend):
                 messages = self._anthropic_messages(
                     [entry.payload for entry in context_entries], self.provider_key, model,
                 )
-                payload = self._payload(
-                    session_path, model, messages,
-                    include_thinking=include_thinking, thinking_intensity=thinking_intensity,
-                )
                 continue
             if self.runtime._turn_aborted():
                 return ""
@@ -164,13 +160,6 @@ class AnthropicCompatibleBackend(BaseBackend):
                         messages.append(
                             {"role": "user", "content": continuation_prompt}
                         )
-                    payload = self._payload(
-                        session_path,
-                        model,
-                        messages,
-                        include_thinking=include_thinking,
-                        thinking_intensity=thinking_intensity,
-                    )
                     continue
                 final_text = text
                 if callbacks.finish is not None:
@@ -206,13 +195,6 @@ class AnthropicCompatibleBackend(BaseBackend):
                     {"role": "assistant", "content": list(response.content)}
                 )
                 messages.append({"role": "user", "content": tool_outputs})
-            payload = self._payload(
-                session_path,
-                model,
-                messages,
-                include_thinking=include_thinking,
-                thinking_intensity=thinking_intensity,
-            )
 
         return BackendFailure(
             f"{self.provider_label} tool loop stopped after {MAX_TOOL_ITERATIONS} tool batches.",

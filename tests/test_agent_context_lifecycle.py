@@ -25,6 +25,39 @@ def make_runtime(tmp_path, **kwargs):
     return AgentRuntime(home, tmp_path, **kwargs), session
 
 
+def test_restored_context_uses_one_transcript_snapshot(tmp_path, monkeypatch):
+    runtime, session = make_runtime(tmp_path)
+    home = runtime.home
+    read_events = home.read_session_events
+    reads = []
+
+    def read(path):
+        snapshot = read_events(path)
+        reads.append(path)
+        if len(reads) == 1:
+            home.append_session_event(path, "user_message", {"message_id": "u2", "message": "Next"})
+        return snapshot
+
+    monkeypatch.setattr(home, "read_session_events", read)
+    before = runtime.backend_conversation_entries(session.path)
+    assert [entry.message_id for entry in before] == ["u1"]
+    assert reads == [session.path]
+    after = runtime.backend_conversation_entries(session.path)
+    assert [entry.message_id for entry in after] == ["u1", "u2"]
+
+
+def test_dedicated_prompt_skips_unreferenced_environment(tmp_path, monkeypatch):
+    runtime, session = make_runtime(tmp_path, task_instructions="Dedicated task")
+    def unexpected_scan(*_):
+        pytest.fail("Dedicated prompts should use only their own instructions")
+
+    monkeypatch.setattr(runtime, "_instruction_environment_sections", unexpected_scan)
+    monkeypatch.setattr(runtime, "_runtime_context", unexpected_scan)
+    instructions = runtime._instructions(session.path)
+    assert instructions.startswith("Dedicated task")
+    assert "## Available Tools" in instructions
+
+
 @pytest.mark.parametrize("reason", ["unavailable", "oversized", "cancelled"])
 def test_preflight_does_not_emit_optimization_activity(tmp_path, monkeypatch, reason):
     calls, activities = [], []
