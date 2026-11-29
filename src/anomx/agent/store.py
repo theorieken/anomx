@@ -152,7 +152,10 @@ AI_PROVIDERS: tuple[ProviderOption, ...] = (
         "blablador",
         "JSC Jülich",
         (
-            "alias-kimi-k3-1m",
+            "alias-kimi-k31-pro",
+            "alias-mimo-v2.6-pro",
+            "alias-mimo-v2.6-flash",
+            "alias-mistral-large",
             "alias-glm-5.3-flash",
             "alias-deepseek-v41-flash-booster",
             "alias-muse-spark",
@@ -167,6 +170,7 @@ AI_PROVIDERS: tuple[ProviderOption, ...] = (
         "anthropic",
         "Anthropic",
         (
+            "claude-fable-5-2",
             "claude-opus-5-5",
             "claude-sonnet-5-5",
             "claude-haiku-5-5",
@@ -177,7 +181,7 @@ AI_PROVIDERS: tuple[ProviderOption, ...] = (
     ProviderOption(
         "openai",
         "OpenAI",
-        ("gpt-6.1-sol", "gpt-6-luna", "gpt-6-astra"),
+        ("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna"),
         allow_custom_model=True,
         connect_hint="Connect to GPT models hosted by OpenAI",
     ),
@@ -192,7 +196,7 @@ AI_PROVIDERS: tuple[ProviderOption, ...] = (
     ProviderOption(
         "kimi",
         "Kimi",
-        ("kimi-k3", "kimi-k2.7-code"),
+        ("kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"),
         allow_custom_model=True,
         connect_hint="Connect to Kimi models hosted by Moonshot AI",
     ),
@@ -200,25 +204,30 @@ AI_PROVIDERS: tuple[ProviderOption, ...] = (
 
 AI_PROVIDER_KEYS = tuple(provider.key for provider in AI_PROVIDERS)
 
-# Curated model IDs checked against provider catalogs on 2026-10-22.
+# Curated model IDs checked against provider catalogs on 2026-11-29.
 MODEL_MENU_OPTIONS: tuple[ModelMenuOption, ...] = (
-    ModelMenuOption("openai", "gpt-6-astra", "6 Astra"),
-    ModelMenuOption("openai", "gpt-6.1-sol", "6.1 Sol"),
+    ModelMenuOption("openai", "gpt-6.2-astra", "6.2 Astra"),
+    ModelMenuOption("openai", "gpt-6.2-sol", "6.2 Sol"),
+    ModelMenuOption("openai", "gpt-6.1-terra", "6.1 Terra"),
     ModelMenuOption("openai", "gpt-6-luna", "6 Luna"),
+    ModelMenuOption("anthropic", "claude-fable-5-2", "Fable 5.2"),
     ModelMenuOption("anthropic", "claude-opus-5-5", "Opus 5.5"),
     ModelMenuOption("anthropic", "claude-sonnet-5-5", "Sonnet 5.5"),
     ModelMenuOption("anthropic", "claude-haiku-5-5", "Haiku 5.5"),
     ModelMenuOption("desy", "coding", "DeepSeek V4.1 Flash"),
     ModelMenuOption("desy", "desy-assistant", "Mistral Medium 3.5"),
-    ModelMenuOption("blablador", "alias-kimi-k3-1m", "Kimi K3 1M"),
+    ModelMenuOption("blablador", "alias-kimi-k31-pro", "Kimi K3.1 Pro"),
+    ModelMenuOption("blablador", "alias-mimo-v2.6-pro", "MiMo V2.6 Pro"),
+    ModelMenuOption("blablador", "alias-mimo-v2.6-flash", "MiMo V2.6 Flash"),
+    ModelMenuOption("blablador", "alias-mistral-large", "Mistral 4 Large"),
     ModelMenuOption("blablador", "alias-glm-5.3-flash", "GLM 5.3 Flash"),
     ModelMenuOption("blablador", "alias-deepseek-v41-flash-booster", "DeepSeek V4.1 Flash"),
     ModelMenuOption("blablador", "alias-muse-spark", "Muse Spark Open"),
     ModelMenuOption("blablador", "alias-fast", "GPT-OSS-120B"),
     ModelMenuOption("blablador", "alias-qwen3.8-flash-next", "Qwen3.8 Flash Next"),
     ModelMenuOption("blablador", "alias-qwen38-27b", "Qwen3.8-27B"),
-    ModelMenuOption("kimi", "kimi-k3", "Kimi K3"),
-    ModelMenuOption("kimi", "kimi-k2.7-code", "Kimi K2.7 Code"),
+    ModelMenuOption("kimi", "kimi-k3.1-pro", "Kimi K3.1 Pro"),
+    ModelMenuOption("kimi", "kimi-k3.1-pro-highspeed", "Kimi K3.1 Pro Highspeed"),
 )
 
 CURRENT_MODEL_SELECTION = "current"
@@ -346,6 +355,8 @@ THINKING_INTENSITY_OPTIONS: dict[str, ThinkingIntensityOption] = {
 }
 
 MODEL_THINKING_INTENSITIES: dict[tuple[str, str], tuple[str, ...]] = {
+    **{("kimi", model): (THINKING_INTENSITY_AUTO, "low", "high", "max")
+       for model in ("kimi-k3.1-pro", "kimi-k3.1-pro-highspeed")},
     **{
         ("openai", model): (
             THINKING_INTENSITY_AUTO,
@@ -355,7 +366,7 @@ MODEL_THINKING_INTENSITIES: dict[tuple[str, str], tuple[str, ...]] = {
             "xhigh",
             "max",
         )
-        for model in ("gpt-6-astra", "gpt-6.1-sol")
+        for model in ("gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol")
     },
     **{
         ("openai", model): (
@@ -367,7 +378,10 @@ MODEL_THINKING_INTENSITIES: dict[tuple[str, str], tuple[str, ...]] = {
             "xhigh",
             "max",
         )
-        for model in ("gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna")
+        for model in (
+            "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna",
+            "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+        )
     },
     **{
         ("openai", model): (
@@ -390,6 +404,7 @@ MODEL_THINKING_INTENSITIES: dict[tuple[str, str], tuple[str, ...]] = {
             "max",
         )
         for model in (
+            "claude-fable-5-2",
             "claude-fable-5-1",
             "claude-opus-5-5",
             "claude-sonnet-5-5",
@@ -412,6 +427,10 @@ MODEL_THINKING_INTENSITIES: dict[tuple[str, str], tuple[str, ...]] = {
 }
 
 MODEL_METADATA: dict[str, ModelMetadata] = {
+    "gpt-6.2-astra": ModelMetadata("gpt-6.2-astra", "GPT-6.2 Astra", 1_050_000, 128_000),
+    "gpt-6.2-sol": ModelMetadata("gpt-6.2-sol", "GPT-6.2 Sol", 1_050_000, 128_000),
+    "gpt-6.1-terra": ModelMetadata("gpt-6.1-terra", "GPT-6.1 Terra", 1_050_000, 128_000),
+    "claude-fable-5-2": ModelMetadata("claude-fable-5-2", "Claude Fable 5.2", 1_000_000, 128_000),
     "gpt-6-astra": ModelMetadata(
         "gpt-6-astra",
         "GPT-6 Astra",
@@ -563,6 +582,11 @@ MODEL_METADATA: dict[str, ModelMetadata] = {
         131_072,
         32_768,
     ),
+    "kimi-k3.1-pro": ModelMetadata("kimi-k3.1-pro", "Kimi K3.1 Pro", 1_048_576, None),
+    "kimi-k3.1-pro-highspeed": ModelMetadata(
+        "kimi-k3.1-pro-highspeed", "Kimi K3.1 Pro Highspeed", 1_048_576, None
+    ),
+    "alias-kimi-k31-pro": ModelMetadata("alias-kimi-k31-pro", "Kimi K3.1 Pro", 1_048_576, None),
     "kimi-k3": ModelMetadata("kimi-k3", "Kimi K3", 1_048_576, 1_048_576),
     "kimi-k2.7-code": ModelMetadata(
         "kimi-k2.7-code",
@@ -585,7 +609,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "schema_version": 1,
     "onboarding_complete": False,
     "provider": "openai",
-    "model": "gpt-6.1-sol",
+    "model": "gpt-6.2-sol",
     **{setting.config_key: setting.default for setting in MODEL_SETTINGS},
     **{setting.effort_key: "" for setting in MODEL_SETTINGS},
     "maximum_context_tokens": DEFAULT_MAXIMUM_CONTEXT_TOKENS,

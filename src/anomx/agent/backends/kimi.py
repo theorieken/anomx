@@ -16,6 +16,15 @@ class KimiBackend(OpenAICompatibleChatBackend):
     chat_completions_endpoint = "https://api.moonshot.ai/v1/chat/completions"
     preserve_reasoning_content = True
 
+    def _chat_payload(
+        self, model: str, messages: list[dict[str, Any]], *, stream: bool
+    ) -> dict[str, Any]:
+        payload = super()._chat_payload(model, messages, stream=stream)
+        effort = self.runtime.home.load_config().get("thinking_intensity")
+        if model.startswith("kimi-k3") and effort in {"low", "high", "max"}:
+            payload["reasoning_effort"] = effort
+        return payload
+
     def _ollama_tools(self) -> list[dict[str, Any]]:
         tools = super()._ollama_tools()
         for tool in tools:

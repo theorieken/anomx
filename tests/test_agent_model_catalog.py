@@ -19,6 +19,7 @@ def test_curated_provider_defaults_match_both_model_menus():
                 item.model for item in MODEL_MENU_OPTIONS if item.provider_key == provider.key
             }
     assert provider_by_key("anthropic").models == (
+        "claude-fable-5-2",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
         "claude-haiku-5-5",

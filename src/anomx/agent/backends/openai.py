@@ -59,9 +59,11 @@ class OpenAIBackend(BaseBackend):
         context_entries = self.runtime.backend_conversation_entries(session_path)
         payload: dict[str, Any] = {
             "model": model,
+            "store": False,
             "input": self._openai_messages(
                 [entry.payload for entry in context_entries], model, session_path=session_path
             ),
+            "include": ["reasoning.encrypted_content"],
             "reasoning": reasoning,
             "tool_choice": "auto",
             "max_tool_calls": OPENAI_MAX_TOOL_CALLS,
@@ -99,7 +101,6 @@ class OpenAIBackend(BaseBackend):
                         session_path=session_path,
                     ),
                 }
-                payload.pop("previous_response_id", None)
                 continue
             if self.runtime._turn_aborted():
                 return ""
@@ -125,10 +126,6 @@ class OpenAIBackend(BaseBackend):
                 if continuation_prompt is not None:
                     if used_plan_guard:
                         plan_finish_attempts += 1
-                    if response.response_id is None:
-                        return BackendFailure(
-                            "OpenAI returned a continuation update without a response id."
-                        )
                     pending_entries = self._openai_context_entries(response, ())
                     pending_entries.append(
                         transient_context_message("user", continuation_prompt)
@@ -153,30 +150,25 @@ class OpenAIBackend(BaseBackend):
                         )
                     payload = {
                         "model": model,
+                        "store": False,
                         "input": (
                             self._openai_messages(
                                 [entry.payload for entry in context_entries],
                                 model,
                                 session_path=session_path,
                             )
-                            if compressed
-                            else [{"role": "user", "content": continuation_prompt}]
                         ),
+                        "include": ["reasoning.encrypted_content"],
                         "reasoning": reasoning,
                         "tool_choice": "auto",
                         "max_tool_calls": OPENAI_MAX_TOOL_CALLS,
                         "stream": True,
                     }
-                    if not compressed:
-                        payload["previous_response_id"] = response.response_id
                     continue
                 final_text = response.text
                 if callbacks.finish is not None:
                     callbacks.finish(final_text)
                 return final_text
-
-            if response.response_id is None:
-                return BackendFailure("OpenAI requested tools but did not return a response id.")
 
             pending_entries = self._openai_context_entries(response, tool_outputs)
             context_entries.extend(pending_entries)
@@ -200,22 +192,20 @@ class OpenAIBackend(BaseBackend):
 
             payload = {
                 "model": model,
+                "store": False,
                 "input": (
                     self._openai_messages(
                         [entry.payload for entry in context_entries],
                         model,
                         session_path=session_path,
                     )
-                    if compressed
-                    else tool_outputs
                 ),
+                "include": ["reasoning.encrypted_content"],
                 "reasoning": reasoning,
                 "tool_choice": "auto",
                 "max_tool_calls": OPENAI_MAX_TOOL_CALLS,
                 "stream": True,
             }
-            if not compressed:
-                payload["previous_response_id"] = response.response_id
 
         return BackendFailure(
             f"OpenAI tool loop stopped after {MAX_TOOL_ITERATIONS} tool batches.",
@@ -406,6 +396,7 @@ class OpenAIBackend(BaseBackend):
             data=json.dumps(
                 {
                     "model": model,
+                    "store": False,
                     "instructions": (
                         "Name this CLI session in 3 to 6 words. "
                         "Return only the title. No quotes. No trailing punctuation."
@@ -446,6 +437,7 @@ class OpenAIBackend(BaseBackend):
             data=json.dumps(
                 {
                     "model": model,
+                    "store": False,
                     "instructions": self._command_evaluation_system_prompt(),
                     "input": [
                         {
@@ -500,6 +492,7 @@ class OpenAIBackend(BaseBackend):
             data=json.dumps(
                 {
                     "model": model,
+                    "store": False,
                     "instructions": self._memory_metadata_system_prompt(),
                     "input": [
                         {
@@ -547,6 +540,7 @@ class OpenAIBackend(BaseBackend):
             data=json.dumps(
                 {
                     "model": model,
+                    "store": False,
                     "instructions": self._project_name_system_prompt(),
                     "input": [{"role": "user", "content": prompt}],
                     "max_output_tokens": 16,
@@ -581,6 +575,7 @@ class OpenAIBackend(BaseBackend):
             data=json.dumps(
                 {
                     "model": model,
+                    "store": False,
                     "instructions": self._continuation_system_prompt(),
                     "input": [{"role": "user", "content": self._title_prompt(messages)}],
                     "max_output_tokens": 48,
@@ -617,6 +612,7 @@ class OpenAIBackend(BaseBackend):
             data=json.dumps(
                 {
                     "model": model,
+                    "store": False,
                     "instructions": system_prompt or self._context_summary_system_prompt(),
                     "input": [
                         {

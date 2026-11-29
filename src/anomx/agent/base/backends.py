@@ -604,7 +604,9 @@ def backend_supports_image_input(provider_key: str, model: str) -> bool:
         return True
     if provider_key == "kimi":
         normalized = model.lower()
-        return normalized in {"kimi-k3", "kimi-k2.5", "kimi-k2.6"} or (
+        return normalized in {
+            "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3", "kimi-k2.5", "kimi-k2.6"
+        } or (
             "vision" in normalized
         )
     if provider_key == "blablador":
@@ -1500,6 +1502,7 @@ class BaseBackend:
 
     def _anthropic_thinking_config(self, model: str) -> dict[str, Any]:
         if model in {
+            "claude-fable-5-2",
             "claude-fable-5-1",
             "claude-opus-5-5",
             "claude-sonnet-5-5",
