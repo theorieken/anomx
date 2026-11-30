@@ -80,19 +80,15 @@ returned Run ID and inspect its detail/telemetry. `run_now` is the creation fiel
 
 ## The task/compute boundary
 
-The entrypoint runs on the task worker even when a remote integration is selected.
-Dispatch the scientific module explicitly:
+The configured compute service or integration receives the frozen workspace and runs the entire entrypoint. With no compute target the task worker runs it. Import sibling modules normally:
 
 ```python
-result = work.compute("from training import run\nresult = run(inputs, work)", inputs=inputs)
+from training import run
+
+result = run(inputs, work)
 ```
 
-The frozen shared files are materialized in task and compute workspaces, enabling
-module imports. Scientific imports and data loading belong inside `training.py`;
-keep the entrypoint's module imports lightweight. Compute receives `work`, `inputs`,
-`context`, and `result` in a separate namespace. Set `result`; outer variables and
-imports do not transfer. `work.compute(..., target=None)` uses the selected target;
-provide an explicit supported target only when the task needs another location.
+Existing `work.compute` blocks in an allocated environment run in a separate Python namespace within the same allocation. Use direct function calls for new procedures.
 
 Prefer Dataset/model references over large arrays. Return bounded summaries and
 use `work.artifact` for predictions, checkpoints, transforms and provenance.

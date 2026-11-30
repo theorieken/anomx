@@ -46,8 +46,7 @@ For compute jobs, resolve the actual compute integration/service early and prefe
 remote execution unless the user asks for local work. Choose the target before
 ML dependency checks or large reads. Agent-shell libraries are not worker
 capabilities: a missing Torch import there must not trigger a scratch ML install
-or block a remote job. The entrypoint runs on the task worker; dispatch heavy
-imports, Dataset loading, model fitting and scoring with `work.compute(...)`.
+or block a remote job. The whole workspace entrypoint runs on its selected compute target. Import scientific modules there.
 Use a small bounded Run on the selected target to check its real environment and
 then perform useful work. Do not replace a requested saved Job with an ad hoc
 agent-shell training script.
@@ -72,7 +71,9 @@ Use `/jobs/<id>/add-work` or `POST /job-works` with the parent job reference, th
 retrieve the saved Work and verify the existing acquisition remains unchanged.
 
 
-The job UI is one card, with no per-Work tabs. Its menu lists **Configurations**
+Read the signal-driven jobs reference in `write-work` for a listener plus a conditional recorder, published outputs and run evidence. Use `mount_job_workspace` to check out the editable draft.
+
+The compact job workspace shares the full-page layout and Cowork sidebar with apps, with no per-Work tabs. Its menu lists **Configurations**
 when Workspace is enabled, followed by **Data acquisition** and **Workspace**
 switches. Configurations open as dialogs; Add is last in the nested menu. The
 fourth creation option, **Other**, opens an empty IDE. DAQ-only shows acquisition

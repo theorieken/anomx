@@ -19,6 +19,7 @@ from anomx.integrations.darts.models import NHiTSModel as NHiTSModel
 from anomx.integrations.darts.models import NLinearModel as NLinearModel
 from anomx.models.forecasting.native import NaiveDrift as NaiveDrift
 from anomx.models.forecasting.native import NaiveMean as NaiveMean
+from anomx.models.forecasting.native import NaiveMedian as NaiveMedian
 from anomx.models.forecasting.native import NaiveSeasonal as NaiveSeasonal
 from anomx.models.base.normality import NormalityModel as NormalityModel
 from anomx.models.onnx import ONNXModel as ONNXModel
@@ -54,6 +55,7 @@ __all__ = [
     'NLinearModel',
     'NaiveDrift',
     'NaiveMean',
+    'NaiveMedian',
     'NaiveSeasonal',
     'NormalityModel',
     'ONNXModel',

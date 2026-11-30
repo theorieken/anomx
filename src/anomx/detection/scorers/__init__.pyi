@@ -15,6 +15,7 @@ from anomx.detection.scorers.timeseries import NLLScorer as NLLScorer
 from anomx.detection.scorers.timeseries import NormScorer as NormScorer
 from anomx.detection.scorers.timeseries import PoissonNLLScorer as PoissonNLLScorer
 from anomx.detection.scorers.timeseries import PyODScorer as PyODScorer
+from anomx.detection.scorers.range_violation import RangeViolationScorer as RangeViolationScorer
 from anomx.detection.base.scorers import Scorer as Scorer
 from anomx.detection.scorers.timeseries import WassersteinScorer as WassersteinScorer
 from anomx.detection.scorers.timeseries import WindowedAnomalyScorer as WindowedAnomalyScorer
@@ -36,6 +37,7 @@ __all__ = [
     'NormScorer',
     'PoissonNLLScorer',
     'PyODScorer',
+    'RangeViolationScorer',
     'Scorer',
     'WassersteinScorer',
     'WindowedAnomalyScorer',

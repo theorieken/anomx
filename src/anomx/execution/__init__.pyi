@@ -2,6 +2,7 @@
 
 from anomx.execution.base.algorithm import BaseAlgorithm as BaseAlgorithm
 from anomx.execution.backends import CallbackBackend as CallbackBackend
+from anomx.execution.work.signals import EmailMessage as EmailMessage
 from anomx.execution.context import FRAME_KEYS as FRAME_KEYS
 from anomx.execution.jobs import JobDefinition as JobDefinition
 from anomx.execution.jobs import JobDefinitionError as JobDefinitionError
@@ -22,6 +23,7 @@ from anomx.execution.pipeline import PipelineAlgorithm as PipelineAlgorithm
 from anomx.execution.pipeline import PipelineOrchestrator as PipelineOrchestrator
 from anomx.execution.runs import Run as Run
 from anomx.execution.base.tracking import RunBackend as RunBackend
+from anomx.execution.work.signals import SignalSample as SignalSample
 from anomx.execution.work import WorkContext as WorkContext
 from anomx.execution.work import WorkGraph as WorkGraph
 from anomx.execution.work import WorkStep as WorkStep
@@ -31,6 +33,7 @@ from anomx.execution.context import frame_to_records as frame_to_records
 from anomx.execution.work import get_work_context as get_work_context
 from anomx.execution.runs import init as init
 from anomx.execution.runs import log as log
+from anomx.execution.runs import log_file as log_file
 from anomx.execution.context import normalize_context as normalize_context
 from anomx.execution.context import read_context_flag as read_context_flag
 from anomx.execution.context import read_context_frame as read_context_frame
@@ -43,6 +46,7 @@ from anomx.execution.context import write_context_frame as write_context_frame
 __all__ = [
     'BaseAlgorithm',
     'CallbackBackend',
+    'EmailMessage',
     'FRAME_KEYS',
     'JobDefinition',
     'JobDefinitionError',
@@ -63,6 +67,7 @@ __all__ = [
     'PipelineOrchestrator',
     'Run',
     'RunBackend',
+    'SignalSample',
     'WorkContext',
     'WorkGraph',
     'WorkStep',
@@ -72,6 +77,7 @@ __all__ = [
     'get_work_context',
     'init',
     'log',
+    'log_file',
     'normalize_context',
     'read_context_flag',
     'read_context_frame',

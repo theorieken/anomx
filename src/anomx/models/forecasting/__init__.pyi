@@ -6,6 +6,7 @@ from anomx.models.forecasting.native import ForecastingModel as ForecastingModel
 from anomx.models.forecasting.native import LinearRegressionModel as LinearRegressionModel
 from anomx.models.forecasting.native import NaiveDrift as NaiveDrift
 from anomx.models.forecasting.native import NaiveMean as NaiveMean
+from anomx.models.forecasting.native import NaiveMedian as NaiveMedian
 from anomx.models.forecasting.native import NaiveSeasonal as NaiveSeasonal
 from anomx.models.forecasting.rolling_window import RollingWindowForecastModel as RollingWindowForecastModel
 from anomx.models.forecasting.native import TorchForecastingModel as TorchForecastingModel
@@ -17,6 +18,7 @@ __all__ = [
     'LinearRegressionModel',
     'NaiveDrift',
     'NaiveMean',
+    'NaiveMedian',
     'NaiveSeasonal',
     'RollingWindowForecastModel',
     'TorchForecastingModel',

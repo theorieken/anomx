@@ -6,6 +6,7 @@ from importlib import import_module
 from typing import Any
 
 _EXPORTS = {
+    "RangeViolationScorer": "anomx.detection.scorers.range_violation",
     "AbsoluteErrorScorer": "anomx.detection.scorers.absolute_error",
     "AnomalyScorer": "anomx.detection.scorers.timeseries",
     "BaseScorer": "anomx.detection.base",

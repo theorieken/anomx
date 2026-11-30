@@ -7,8 +7,8 @@ from typing import Any, Literal, TypeAlias
 from anomx._shared import normalise_component_key
 from anomx.data.base.connector import BaseConnector
 from anomx.data.sources import LocalFSConnector
-from anomx.detection.detectors import BaseDetector, ThresholdDetector
-from anomx.detection.scorers import BaseScorer, ZScoreScorer
+from anomx.detection.detectors import BaseDetector, HysteresisDetector, ThresholdDetector
+from anomx.detection.scorers import BaseScorer, RangeViolationScorer, ZScoreScorer
 from anomx.models import (
     BaseAnomalyModel,
     IsolationForestModel,
@@ -31,10 +31,12 @@ MODEL_IMPLEMENTATIONS: dict[str, type[BaseAnomalyModel]] = {
 
 SCORER_IMPLEMENTATIONS: dict[str, type[BaseScorer]] = {
     "zscore": ZScoreScorer,
+    "range_violation": RangeViolationScorer,
 }
 
 DETECTOR_IMPLEMENTATIONS: dict[str, type[BaseDetector]] = {
     "threshold": ThresholdDetector,
+    "hysteresis": HysteresisDetector,
 }
 
 IMPLEMENTATION_CATALOGS: dict[ComponentKind, dict[str, ComponentClass]] = {

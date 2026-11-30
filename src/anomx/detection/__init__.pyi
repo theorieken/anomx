@@ -22,6 +22,7 @@ from anomx.detection.scorers.timeseries import GammaNLLScorer as GammaNLLScorer
 from anomx.detection.scorers.timeseries import GaussianNLLScorer as GaussianNLLScorer
 from anomx.detection.generic import GenericDetector as GenericDetector
 from anomx.detection.generic import GenericScorer as GenericScorer
+from anomx.detection.detectors.hysteresis import HysteresisDetector as HysteresisDetector
 from anomx.detection.detectors.timeseries import IQRDetector as IQRDetector
 from anomx.detection.scorers.timeseries import KMeansScorer as KMeansScorer
 from anomx.detection.scorers.timeseries import LaplaceNLLScorer as LaplaceNLLScorer
@@ -33,6 +34,7 @@ from anomx.detection.scorers.timeseries import PoissonNLLScorer as PoissonNLLSco
 from anomx.detection.scorers.timeseries import PyODScorer as PyODScorer
 from anomx.detection.detectors.timeseries import QuantileDetector as QuantileDetector
 from anomx.detection.detectors.quantile import QuantileThresholdDetector as QuantileThresholdDetector
+from anomx.detection.scorers.range_violation import RangeViolationScorer as RangeViolationScorer
 from anomx.detection.base.scorers import ReconstructionScorer as ReconstructionScorer
 from anomx.detection.base.scorers import RepresentationScorer as RepresentationScorer
 from anomx.detection.base.scorers import ResidualScorer as ResidualScorer
@@ -69,6 +71,7 @@ __all__ = [
     'GaussianNLLScorer',
     'GenericDetector',
     'GenericScorer',
+    'HysteresisDetector',
     'IQRDetector',
     'KMeansScorer',
     'LaplaceNLLScorer',
@@ -80,6 +83,7 @@ __all__ = [
     'PyODScorer',
     'QuantileDetector',
     'QuantileThresholdDetector',
+    'RangeViolationScorer',
     'ReconstructionScorer',
     'RepresentationScorer',
     'ResidualScorer',

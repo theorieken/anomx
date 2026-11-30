@@ -24,8 +24,7 @@ Existing different Work repositories are migrated into separate folders under th
 ## Compute submission and evidence
 
 Resolve `compute_integration` or `compute_service` from real capabilities; do not
-invent service IDs, GPU availability or runtime profiles. The selected target is
-used by `work.compute`, not by every statement in the task entrypoint. A shared
+invent service IDs, GPU availability or runtime profiles. The selected target executes the whole frozen entrypoint. A shared
 `main.py` can dispatch `from training import run; result = run(inputs, work)`;
 the scientific module and its dependencies load on compute. Relative imports and
 resources must be part of the frozen workspace. `configuration.inputs` supplies

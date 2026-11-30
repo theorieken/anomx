@@ -42,6 +42,7 @@ from anomx.models import GenericModel as GenericModel
 from anomx.detection.scorers import GenericScorer as GenericScorer
 from anomx.data import GraphView as GraphView
 from anomx.data import Hierarchy as Hierarchy
+from anomx.detection.detectors.hysteresis import HysteresisDetector as HysteresisDetector
 from anomx.detection import IQRDetector as IQRDetector
 from anomx.models.results import InferenceKind as InferenceKind
 from anomx.models.results import InferenceOutput as InferenceOutput
@@ -64,6 +65,7 @@ from anomx.data import MountedDataset as MountedDataset
 from anomx.data import MountedSource as MountedSource
 from anomx.models import NaiveDrift as NaiveDrift
 from anomx.models import NaiveMean as NaiveMean
+from anomx.models.forecasting.native import NaiveMedian as NaiveMedian
 from anomx.models import NaiveSeasonal as NaiveSeasonal
 from anomx.detection import NormScorer as NormScorer
 from anomx.models.base.normality import NormalityModel as NormalityModel
@@ -79,6 +81,7 @@ from anomx.detection import PyODScorer as PyODScorer
 from anomx.models import PyTorchModel as PyTorchModel
 from anomx.detection import QuantileDetector as QuantileDetector
 from anomx.detection.detectors.quantile import QuantileThresholdDetector as QuantileThresholdDetector
+from anomx.detection.scorers.range_violation import RangeViolationScorer as RangeViolationScorer
 from anomx.detection.base.scorers import ReconstructionScorer as ReconstructionScorer
 from anomx.base.capabilities import Reconstructive as Reconstructive
 from anomx.data import RecordsAdapter as RecordsAdapter
@@ -117,6 +120,7 @@ from anomx.execution.work import get_work_context as get_work_context
 from anomx.execution.runs import init as init
 from anomx.base.discovery import iter_component_classes as iter_component_classes
 from anomx.execution.runs import log as log
+from anomx.execution.runs import log_file as log_file
 from anomx.config import option_context as option_context
 from anomx.config import reset_option as reset_option
 from anomx.config import set_option as set_option
@@ -168,6 +172,7 @@ __all__ = [
     'GenericScorer',
     'GraphView',
     'Hierarchy',
+    'HysteresisDetector',
     'IQRDetector',
     'InferenceKind',
     'InferenceOutput',
@@ -190,6 +195,7 @@ __all__ = [
     'MountedSource',
     'NaiveDrift',
     'NaiveMean',
+    'NaiveMedian',
     'NaiveSeasonal',
     'NormScorer',
     'NormalityModel',
@@ -205,6 +211,7 @@ __all__ = [
     'PyTorchModel',
     'QuantileDetector',
     'QuantileThresholdDetector',
+    'RangeViolationScorer',
     'ReconstructionScorer',
     'Reconstructive',
     'RecordsAdapter',
@@ -243,6 +250,7 @@ __all__ = [
     'init',
     'iter_component_classes',
     'log',
+    'log_file',
     'option_context',
     'reset_option',
     'set_option',

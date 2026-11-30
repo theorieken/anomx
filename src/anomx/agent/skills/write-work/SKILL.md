@@ -15,10 +15,9 @@ or scheduling Work, and `train-models` when fitting/evaluating/publishing a mode
 
 The execution namespace contains `work`, `inputs`, `context` and `result`.
 Use `edit-workspace` to mount, edit, save and automatically commit completed changes to the Job's shared files and configuration; set `result` to bounded outputs.
-`work.compute(code, inputs=inputs)` sends that code to the selected compute target.
-Outer variables/imports do not cross the boundary. Put heavy imports and fitting
-inside the compute string; the outer procedure runs on the task worker even when
-the selected destination is Maxwell.
+The configured compute service or integration runs the entire frozen entrypoint. Import workspace modules normally and put workloads directly in functions. A configuration without a compute target runs on the task worker. Existing `work.compute` blocks inside an allocated runtime stay in that allocation.
+
+Read [signal-driven jobs and run evidence](references/signals-and-run-evidence.md) when listening to a channel, switching DAQ, publishing derived channels, creating objects or events, sending email, or logging files and structured data at a step.
 
 | Import | Use |
 | --- | --- |

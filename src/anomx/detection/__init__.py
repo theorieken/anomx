@@ -6,6 +6,8 @@ from importlib import import_module
 from typing import Any
 
 _EXPORTS = {
+    "HysteresisDetector": "anomx.detection.detectors.hysteresis",
+    "RangeViolationScorer": "anomx.detection.scorers.range_violation",
     "AbsoluteErrorScorer": "anomx.detection.scorers.absolute_error",
     "AdaptiveThresholdDetector": "anomx.detection.base.detectors",
     "AnomalyEvent": "anomx.detection.results",

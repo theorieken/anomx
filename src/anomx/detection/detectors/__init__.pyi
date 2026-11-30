@@ -3,6 +3,7 @@
 from anomx.detection.base import BaseDetector as BaseDetector
 from anomx.detection.base.detectors import Detector as Detector
 from anomx.detection.generic import GenericDetector as GenericDetector
+from anomx.detection.detectors.hysteresis import HysteresisDetector as HysteresisDetector
 from anomx.detection.detectors.timeseries import IQRDetector as IQRDetector
 from anomx.detection.detectors.timeseries import QuantileDetector as QuantileDetector
 from anomx.detection.detectors.quantile import QuantileThresholdDetector as QuantileThresholdDetector
@@ -13,6 +14,7 @@ __all__ = [
     'BaseDetector',
     'Detector',
     'GenericDetector',
+    'HysteresisDetector',
     'IQRDetector',
     'QuantileDetector',
     'QuantileThresholdDetector',

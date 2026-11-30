@@ -6,6 +6,7 @@ from importlib import import_module
 from typing import Any
 
 _EXPORTS = {
+    "HysteresisDetector": "anomx.detection.detectors.hysteresis",
     "BaseDetector": "anomx.detection.base",
     "Detector": "anomx.detection.base.detectors",
     "GenericDetector": "anomx.detection.generic",

@@ -10,14 +10,16 @@ from __future__ import annotations
 import base64
 import hashlib
 import math
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
 from anomx.execution.work.graph import WorkGraph, WorkStep
+from anomx.execution.work.signals import EmailMessage, SignalSample
 
 if TYPE_CHECKING:
     from anomx.integrations.darts.datasets import Dataset
@@ -33,7 +35,9 @@ class WorkAborted(BaseException):
 class WorkContext:
     """Host-injected logging, findings, metrics, datasets, and compute services.
 
-    Callback keys are ``log``, ``notify``, ``detection``, ``metric``,
+    A host can supply live signal subscriptions, acquisition control, event and object
+    creation, email delivery, and channel publication. Other callbacks are
+    ``log``, ``notify``, ``detection``, ``metric``,
     ``artifact``, ``publish_model``, ``model_artifact``, and ``compute``. Dataset callbacks
     are ``describe_dataset``, ``describe_dataset_selection``, and ``read_dataset``;
     ``dataset_cache_namespace`` optionally enables caching scoped to the host and user.
@@ -129,6 +133,103 @@ class WorkContext:
         if severity not in {"info", "success", "warning", "error", "critical"}:
             raise ValueError("Unsupported notification severity.")
         return self._emit("notify", title=title, message=message, severity=severity)
+
+    def _operation(self, name: str, /, **arguments: object) -> Any:  # noqa: ANN401
+        callback = self.callbacks.get(name)
+        if callback is None:
+            raise RuntimeError(f"This execution host does not provide `{name}`.")
+        return callback(**arguments)
+
+    def listen(
+        self, channel: str, *, interval: float | None = None, duration: float | None = None
+    ) -> Iterator[SignalSample]:
+        """Yield live observations without recording, or sample latest values at an interval.
+
+        The live subscription uses the host's bounded viewer stream. Slow consumers
+        can miss updates. Use recorded history for complete retrospective processing.
+        """
+        if interval is not None and (not math.isfinite(interval) or not 0.1 <= interval <= 60):
+            raise ValueError("Polling intervals must be between 0.1 and 60 seconds.")
+        if duration is not None and (not math.isfinite(duration) or duration <= 0):
+            raise ValueError("Provide a finite positive duration.")
+        deadline = None if duration is None else time.monotonic() + duration
+        if interval is None:
+            subscription = self._operation("signal_stream", action="open", channel=channel)
+            request = {"channel": subscription["channel"], "listener": subscription["listener"]}
+            try:
+                while deadline is None or time.monotonic() < deadline:
+                    timeout = (
+                        5.0
+                        if deadline is None
+                        else min(5.0, max(0.001, deadline - time.monotonic()))
+                    )
+                    sample = self._operation(
+                        "signal_stream", action="next", timeout=timeout, **request
+                    )
+                    if sample:
+                        yield SignalSample(sample["channel"], sample["timestamp"], sample["value"])
+            except BaseException:
+                # A cancelled or disconnected host may reject cleanup as well. Keep the
+                # original failure; the host lease expires if the close cannot arrive.
+                with suppress(Exception):
+                    self._operation("signal_stream", action="close", **request)
+                raise
+            else:
+                self._operation("signal_stream", action="close", **request)
+            return
+        previous = None
+        while deadline is None or time.monotonic() < deadline:
+            sample = self._operation("read_signal", channel=channel)
+            if sample and sample["timestamp"] != previous:
+                previous = sample["timestamp"]
+                yield SignalSample(sample["channel"], previous, sample["value"])
+            delay = (
+                interval
+                if deadline is None
+                else min(interval, max(0.0, deadline - time.monotonic()))
+            )
+            time.sleep(delay)
+
+    def set_acquisition(self, section: str, enabled: bool, *, channel: str | None = None) -> object:
+        """Enable or pause a DAQ section or one of its channel bindings in this job."""
+        return self._operation("set_acquisition", section=section, enabled=enabled, channel=channel)
+
+    def publish_channel(
+        self, key: str, value: float | list[float], *, timestamp: str | None = None, unit: str = ""
+    ) -> str:
+        """Publish a scalar or waveform to this job's named organization channel."""
+        timestamp = timestamp if timestamp is not None else datetime.now(UTC).isoformat()
+        return str(
+            self._operation("publish_channel", key=key, value=value, timestamp=timestamp, unit=unit)
+        )
+
+    def send_email(self, message: EmailMessage, *, delivery_key: str) -> object:
+        """Send one email per job and delivery key. Reuse the key for retries."""
+        return self._operation(
+            "send_email",
+            recipient=message.recipient,
+            subject=message.subject,
+            body=message.body,
+            delivery_key=delivery_key,
+        )
+
+    def create_object(self, kind: str, name: str, *, key: str, description: str = "") -> str:
+        """Create a document page or folder once per job and key."""
+        return str(
+            self._operation("create_object", kind=kind, name=name, key=key, description=description)
+        )
+
+    def create_event(self, title: str, *, key: str, **evidence: object) -> str:
+        """Create a job-produced event once for a logical key and return its reference."""
+        return str(self._operation("create_event", title=title, key=key, **evidence))
+
+    def update_event(
+        self, reference: str, *, ended_at: str | None = None, message: str | None = None
+    ) -> object:
+        """Update the end time or description of an event produced by this job."""
+        return self._operation(
+            "update_event", reference=reference, ended_at=ended_at, message=message
+        )
 
     def finding(self, title: str, score: float | None = None, **metadata: object) -> object:
         """Create a finding with a score, explanation and source evidence.
@@ -334,4 +435,12 @@ def get_work_context() -> WorkContext:
     return context
 
 
-__all__ = ["WorkAborted", "WorkContext", "WorkGraph", "WorkStep", "get_work_context"]
+__all__ = [
+    "EmailMessage",
+    "SignalSample",
+    "WorkAborted",
+    "WorkContext",
+    "WorkGraph",
+    "WorkStep",
+    "get_work_context",
+]

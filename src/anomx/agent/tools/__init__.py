@@ -11,6 +11,7 @@ from anomx.agent.tools.anomx_platform import (
     SearchAnomxObjectsTool,
 )
 from anomx.agent.tools.ask_question import AskQuestionTool
+from anomx.agent.tools.chat_tabs import ChatTabTool
 from anomx.agent.tools.chat_with_users import ChatWithUsersTool
 from anomx.agent.tools.check_approval import CheckApprovalTool
 from anomx.agent.tools.check_command_status import CheckCommandStatusTool
@@ -21,7 +22,6 @@ from anomx.agent.tools.end_process import EndProcessTool
 from anomx.agent.tools.finish_anyways import FinishAnywaysTool
 from anomx.agent.tools.finish_goal import FinishGoalTool
 from anomx.agent.tools.focus_object import FocusObjectTool
-from anomx.agent.tools.chat_tabs import ChatTabTool
 from anomx.agent.tools.get_subagent_info import GetSubagentInfoTool
 from anomx.agent.tools.glob import GlobTool
 from anomx.agent.tools.grep import GrepTool
@@ -32,14 +32,15 @@ from anomx.agent.tools.manage_workspace_files import ManageWorkspaceFilesTool
 from anomx.agent.tools.manage_workspace_storage import ManageWorkspaceStorageTool
 from anomx.agent.tools.memorize import MemorizeTool
 from anomx.agent.tools.mount_folder import MountFolderTool
+from anomx.agent.tools.mount_job_workspace import MountJobWorkspaceTool
 from anomx.agent.tools.produce_output import ProduceOutputTool
 from anomx.agent.tools.prompt_subagent import PromptSubagentTool
 from anomx.agent.tools.read_file import ReadFileTool
 from anomx.agent.tools.remove_plan import RemovePlanTool
 from anomx.agent.tools.remove_subagent import RemoveSubagentTool
 from anomx.agent.tools.send_email import SendEmailTool
-from anomx.agent.tools.send_file import SendFileTool
 from anomx.agent.tools.send_feedback import SendFeedbackTool
+from anomx.agent.tools.send_file import SendFileTool
 from anomx.agent.tools.show_object import ShowObjectTool
 from anomx.agent.tools.start_process import StartProcessTool
 from anomx.agent.tools.start_subagent import StartSubagentTool
@@ -66,6 +67,7 @@ def main_agent_tools() -> tuple[BaseTool, ...]:
         ),
         CheckApprovalTool(),
         ManageWorkspaceFilesTool(),
+        MountJobWorkspaceTool(),
         ReadFileTool(statement_description=statement),
         ListDirectoryTool(statement_description=statement),
         GlobTool(statement_description=statement),
@@ -112,6 +114,7 @@ def subagent_tools() -> tuple[BaseTool, ...]:
         ),
         CheckApprovalTool(),
         ManageWorkspaceFilesTool(),
+        MountJobWorkspaceTool(),
         ReadFileTool(statement_description=statement),
         ListDirectoryTool(statement_description=statement),
         GlobTool(statement_description=statement),
@@ -197,6 +200,7 @@ __all__ = [
     "ListDirectoryTool",
     "MemorizeTool",
     "MountFolderTool",
+    "MountJobWorkspaceTool",
     "ProduceOutputTool",
     "PromptSubagentTool",
     "ReadFileTool",

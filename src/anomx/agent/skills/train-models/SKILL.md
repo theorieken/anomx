@@ -25,8 +25,7 @@ the user requested local execution. The agent shell prepares files and makes API
 calls; a missing `torch` in that shell says nothing about the selected worker.
 Do not build a scratch ML environment in the agent shell to preflight remote work.
 Check dependencies inside a bounded Run on the selected target, or as the first
-stage of its training procedure. Keep heavy imports and reads inside
-`work.compute(...)`; selecting a target alone does not relocate task-worker code.
+stage of its training procedure. The selected compute target runs the complete entrypoint, including scientific imports and dataset reads.
 
 Use `Dataset`, native `TimeSeries`, transforms, models, metrics and scorers before
 writing equivalents. Read [scientific APIs](references/architectures.md) for the

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -148,6 +149,32 @@ class Run:
                     )
                 )
 
+    def log_file(
+        self, name: str, path: str | Path, *, step: int | None = None, commit: bool = True
+    ) -> None:
+        """Store file bytes once and log their descriptor at a step, including images."""
+        from anomx.execution.work.artifacts import artifact_name, read_artifact
+
+        with self._lock:
+            self.start()
+            if self._finished:
+                raise RuntimeError("Cannot log to a finished run.")
+            if not isinstance(name, str) or not name.strip() or len(name) > 128:
+                raise ValueError("Log names must contain 1 to 128 characters.")
+            if step is not None and (
+                type(step) is not int or step < self.step or (step > self.step and self._pending)
+            ):
+                raise ValueError("Provide a valid step and commit pending values before advancing.")
+            store = getattr(self.backend, "store_file", None)
+            if store is None:
+                raise RuntimeError("This run backend does not support file storage.")
+            source = Path(path).expanduser().resolve()
+            content = read_artifact(source)
+            digest = hashlib.sha256(content).hexdigest()
+            filename = artifact_name(source.name)
+            descriptor = store(self.id, source, f"{digest}-{filename[-190:]}", content, digest)
+            self.log(name, descriptor, step=step, commit=commit)
+
     def finish(self, *, status: str = "succeeded", error: str = "") -> None:
         """Flush pending values and finish a standalone run exactly once."""
         if status not in {"succeeded", "failed", "cancelled"}:
@@ -243,6 +270,14 @@ def log(
     if run is None:
         raise RuntimeError("Call anomx.init(project=...) before logging.")
     run.log(name, value, step=step, commit=commit)
+
+
+def log_file(name: str, path: str | Path, *, step: int | None = None, commit: bool = True) -> None:
+    """Store an image or another file and log its descriptor on the active run."""
+    run = current_run()
+    if run is None:
+        raise RuntimeError("Call anomx.init(project=...) before logging.")
+    run.log_file(name, path, step=step, commit=commit)
 
 
 def finish(*, status: str = "succeeded", error: str = "") -> None:

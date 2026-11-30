@@ -6,6 +6,8 @@ from importlib import import_module
 from typing import Any
 
 _EXPORTS = {
+    "SignalSample": "anomx.execution.work.signals",
+    "EmailMessage": "anomx.execution.work.signals",
     "LocalExecutor": "anomx.execution.local",
     "LocalResult": "anomx.execution.local",
     "JobDefinition": "anomx.execution.jobs",
@@ -33,6 +35,7 @@ _EXPORTS = {
     "finish": "anomx.execution.runs",
     "init": "anomx.execution.runs",
     "log": "anomx.execution.runs",
+    "log_file": "anomx.execution.runs",
     "use_run": "anomx.execution.runs",
     "BaseAlgorithm": "anomx.execution.base.algorithm",
     "JobResult": "anomx.execution.results",

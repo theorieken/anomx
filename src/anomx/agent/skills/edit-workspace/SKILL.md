@@ -15,10 +15,10 @@ is focused, read its parent job. Compute configurations share the job's files;
 only entrypoint, arguments, schedule and execution target belong to a configuration.
 A workspace can exist before any configurations are created.
 
-Use the terminal with the runtime's existing `ANOMX_URL` and `ANOMX_TOKEN`:
+Call `mount_job_workspace` with the canonical job reference and a new checkout name, for example `{"job":"jobs_job-UUID","checkout":"analysis"}`. Use its returned directory for native file reads, patches and shell commands. The checkout includes the current uncommitted IDE draft. Cloning the Git remote only retrieves committed versions. If the tool is unavailable in this role, use the CLI with the runtime's existing platform connection:
 
 ```bash
-python -m anomx.integrations.workspaces mount jobs_job-UUID work/job
+python -I -m anomx.integrations.workspaces mount jobs_job-UUID work/analysis
 ```
 
 This creates a local working copy, not an operating-system mount. Inspect the
@@ -31,7 +31,7 @@ entrypoint, PATCH `/job-works/<id>`; it must name an existing `.py` file.
 Save the reviewed changes back into the IDE:
 
 ```bash
-python -m anomx.integrations.workspaces save work/job
+python -I -m anomx.integrations.workspaces save work/analysis
 ```
 
 Saving uses the complete file tree; removing a local file removes it remotely.
@@ -45,7 +45,7 @@ After finishing and reviewing the requested changes, automatically create one
 explicit version with a short, descriptive message:
 
 ```bash
-python -m anomx.integrations.workspaces commit work/job -m "Describe the completed change"
+python -I -m anomx.integrations.workspaces commit work/analysis -m "Describe the completed change"
 ```
 
 Autosave and `save` preserve the working draft; they do not create a version.

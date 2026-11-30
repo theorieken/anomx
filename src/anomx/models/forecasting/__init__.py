@@ -6,6 +6,7 @@ from importlib import import_module
 from typing import Any
 
 _EXPORTS = {
+    "NaiveMedian": "anomx.models.forecasting.native",
     "ConstantBaselineModel": "anomx.models.forecasting.constant",
     "DartsNaiveSeasonalModel": "anomx.models.forecasting.darts_naive_seasonal",
     "ForecastingModel": "anomx.models.forecasting.native",

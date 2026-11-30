@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import UUID
 
@@ -39,7 +40,7 @@ def validate_files(files: dict[str, str]) -> None:
         if (
             not name
             or len(name) > 512
-            or name == MANIFEST
+            or path.parts[:1] == (MANIFEST,)
             or path.is_absolute()
             or "\\" in name
             or "\x00" in name
@@ -76,27 +77,43 @@ def mount(
         str(UUID(reference.removeprefix("jobs_job-"))) if is_job else component_id(reference)
     )
     target = Path(directory).expanduser()
-    if target.is_symlink() or target.exists() and any(target.iterdir()):
+    if target.is_symlink() or target.exists() and (not target.is_dir() or any(target.iterdir())):
         raise ValueError("Choose a new or empty directory for the workspace.")
     response = client.request(workspace_path(client, identifier, job=is_job), method="GET")
     if not isinstance(response, dict) or not isinstance(response.get("files"), dict):
         raise PlatformError("Invalid workspace response.")
     files = response["files"]
     validate_files(files)
-    target.mkdir(parents=True, exist_ok=True)
-    for name, content in files.items():
-        path = target / name
-        if name.endswith("/"):
-            path.mkdir(parents=True, exist_ok=True)
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
     manifest = {
         "job" if is_job else "component": identifier,
         "revision": response["revision"],
         "entrypoint": response["entrypoint"],
     }
-    (target / MANIFEST).write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
+
+    def materialize(root: Path) -> None:
+        for name, content in files.items():
+            path = root / name
+            if name.endswith("/"):
+                path.mkdir(parents=True, exist_ok=True)
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("x", encoding="utf-8") as stream:
+                    stream.write(content)
+        with (root / MANIFEST).open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(manifest, indent=4) + "\n")
+
+    if target.is_dir():
+        # Support existing empty mount points and the current working directory.
+        if target.is_symlink() or any(target.iterdir()):
+            raise ValueError("The checkout directory changed while fetching the workspace.")
+        materialize(target)
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=target.parent) as temporary:
+            staged = Path(temporary) / "checkout"
+            staged.mkdir()
+            materialize(staged)
+            staged.rename(target)
     return manifest
 
 
@@ -218,6 +235,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "mount":
         result = mount(args.reference, args.directory)
+        result["path"] = str(Path(args.directory).resolve())
     elif args.command == "commit":
         result = commit(args.directory, args.message)
     else:

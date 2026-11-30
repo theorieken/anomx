@@ -5,9 +5,12 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any
 
-__version__ = "2.3.48"
+__version__ = "2.3.49"
 
 _EXPORTS = {
+    "HysteresisDetector": "anomx.detection.detectors.hysteresis",
+    "RangeViolationScorer": "anomx.detection.scorers.range_violation",
+    "NaiveMedian": "anomx.models.forecasting.native",
     "NormScorer": "anomx.detection",
     "DifferenceScorer": "anomx.detection",
     "QuantileDetector": "anomx.detection",
@@ -132,6 +135,7 @@ _EXPORTS = {
     "init": "anomx.execution.runs",
     "iter_component_classes": "anomx.base.discovery",
     "log": "anomx.execution.runs",
+    "log_file": "anomx.execution.runs",
 }
 
 __all__ = sorted(_EXPORTS)

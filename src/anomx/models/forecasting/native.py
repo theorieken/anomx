@@ -231,6 +231,18 @@ class NaiveMean(ForecastingModel):
         return np.repeat(self.mean_[None], n, axis=0)
 
 
+class NaiveMedian(ForecastingModel):
+    """Repeat the fitted component-wise median as a robust constant forecast."""
+
+    component_key = "naive_median"
+
+    def _fit_values(self, values: np.ndarray) -> None:
+        self.median_ = np.median(values, axis=0)
+
+    def _predict_values(self, n: int, history: np.ndarray) -> np.ndarray:
+        return np.repeat(self.median_[None], n, axis=0)
+
+
 class NaiveSeasonal(ForecastingModel):
     """Repeat the last ``K`` observations; ``K=1`` is persistence."""
 
