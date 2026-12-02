@@ -67,6 +67,13 @@ justify reductions and alignment; never infer time units from array length.
 `work.log` and `print` persist progress; `work.metric(name, value, step=epoch)`
 persists finite scalar telemetry. `work.publish_model(path, name, metrics, metadata)`
 publishes verified ONNX; `work.load_model(reference)` loads a registered artifact;
+`work.infer_model(reference, parameters, files={field: path})` runs an imported
+provider model through the host integration. Read its live input definition first;
+the result contains retained artifacts and bounded output previews. Use the
+hosted AI models reference in `manage-jobs` for discovery, saved configuration,
+file transfer and scheduling; use `use-provider-models` when available for direct
+API inference. This callback requires the model's `inference` capability and
+does not call chat-only models or load their weights locally.
 `work.finding(title, score=..., **evidence)` records a finding. Standalone
 WorkContext collects local events; dispatch/publication need host callbacks.
 Verify saved run results and artifacts before saying a platform action succeeded.

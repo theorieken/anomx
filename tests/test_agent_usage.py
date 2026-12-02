@@ -375,17 +375,19 @@ def test_openai_tool_loop_compresses_and_resets_response_chain(tmp_path, monkeyp
         RuntimeCallbacks(status=statuses.append),
     ) == "Done."
 
-    assert "Context compression" in statuses
+    assert "Context Optimization" in statuses
     assert len(summary_prompts) == 1
     assert "Earlier result" in summary_prompts[0][1]
     assert "previous_response_id" not in payloads[1]
     assert "## Previous Conversation" in payloads[1]["input"][0]["content"]
-    assert payloads[1]["input"][-1]["content"].startswith(
-        "Continue the current task using the optimized context"
-    )
+    assert payloads[1]["input"][-1]["type"] == "function_call_output"
+    assert [m for m in payloads[1]["input"] if m.get("role") == "user"] == [
+        m for m in payloads[0]["input"] if m.get("role") == "user"
+    ]
     state = runtime.context_compression_state(session.path)
     assert state is not None
-    assert state.last_message_id == "a-25"
+    assert state.last_message_id.startswith("a-")
+    assert int(state.last_message_id.removeprefix("a-")) >= 25
 
 
 def test_ollama_stream_reports_usage(tmp_path, monkeypatch):

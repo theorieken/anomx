@@ -20,7 +20,6 @@ from anomx.agent.base.backends import (
     ollama_token_usage,
 )
 from anomx.agent.context_management import (
-    CONTINUE_AFTER_COMPRESSION_PROMPT,
     ContextMessage,
     local_tool_call_id,
     projected_context_tokens,
@@ -107,7 +106,7 @@ class OllamaBackend(BaseBackend):
                         transient_context_message("user", continuation_prompt)
                     )
                     context_entries.extend(pending_entries)
-                    context_entries, compressed = self.runtime.compress_in_turn_context(
+                    context_entries, context_changed = self.runtime.compress_in_turn_context(
                         session_path,
                         context_entries,
                         current_context_tokens=projected_context_tokens(
@@ -117,13 +116,7 @@ class OllamaBackend(BaseBackend):
                         ),
                         status_callback=callbacks.status,
                     )
-                    if compressed:
-                        context_entries.append(
-                            transient_context_message(
-                                "user",
-                                CONTINUE_AFTER_COMPRESSION_PROMPT,
-                            )
-                        )
+                    if context_changed:
                         messages = [
                             *self.runtime.context_system_messages(session_path),
                             *self._ollama_messages(
@@ -152,7 +145,7 @@ class OllamaBackend(BaseBackend):
             messages.extend(tool_messages)
             pending_entries = self._ollama_context_entries(response, tool_messages)
             context_entries.extend(pending_entries)
-            context_entries, compressed = self.runtime.compress_in_turn_context(
+            context_entries, context_changed = self.runtime.compress_in_turn_context(
                 session_path,
                 context_entries,
                 current_context_tokens=projected_context_tokens(
@@ -162,13 +155,7 @@ class OllamaBackend(BaseBackend):
                 ),
                 status_callback=callbacks.status,
             )
-            if compressed:
-                context_entries.append(
-                    transient_context_message(
-                        "user",
-                        CONTINUE_AFTER_COMPRESSION_PROMPT,
-                    )
-                )
+            if context_changed:
                 messages = [
                     *self.runtime.context_system_messages(session_path),
                     *self._ollama_messages(

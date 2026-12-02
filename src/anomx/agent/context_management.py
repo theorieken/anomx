@@ -11,14 +11,11 @@ from uuid import uuid4
 from anomx.agent.base.backends import estimate_backend_context_tokens
 from anomx.agent.store import model_context_window, model_output_token_budget
 
-CONTINUE_AFTER_COMPRESSION_PROMPT = (
-    "Continue the current task using the optimized context and any Previous "
-    "Conversation summary. Preserve the established plan and use the recorded tool "
-    "results without repeating completed work."
-)
-
 HISTORY_MESSAGE_LIMIT = 48
 HISTORY_RETAINED_MESSAGES = 24
+CONTEXT_CHECKPOINT_PERCENT = 80
+CONTEXT_TARGET_PERCENT = 20
+CONTEXT_HARD_LIMIT_PERCENT = 95
 
 
 @dataclass
@@ -45,14 +42,22 @@ class ContextPressure:
         self.reviewed_tokens = self.tokens
         self.requested = False
 
+    def checkpoint_due(self, maximum: int) -> bool:
+        """Create headroom automatically, with a cooldown after failed attempts."""
+
+        return (
+            self.tokens * 100 >= maximum * CONTEXT_CHECKPOINT_PERCENT
+            and self.checks >= self.reviewed_at + 8
+        )
+
 
 def context_pressure_prompt(tokens: int, maximum: int, *, available: bool) -> str:
     """Replaceable system guidance for the current request's capacity."""
     if tokens * 100 < maximum * 50:
         return ""
     guidance = (
-        "It is really important that you compress soon: checkpoint completed work before "
-        "the next substantial phase or large tool result. Finish directly if the task is complete."
+        "The runtime checkpoints older history automatically at 80% capacity. "
+        "Preserve the current goal and evidence paths. Finish directly if the task is complete."
         if tokens * 100 >= maximum * 80
         else "Compression is optional. Choose a completed milestone when a checkpoint will "
         "materially help the remaining work; skip it if you can finish directly."
@@ -66,7 +71,9 @@ def context_pressure_prompt(tokens: int, maximum: int, *, available: bool) -> st
     return (
         f"## Context capacity\n\nApproximately {tokens} of {maximum} input tokens are in use "
         f"(output space is reserved). {guidance} {action} "
-        "The runtime forces compression at 95%. Preserve unresolved work and evidence paths. "
+        "Checkpoints aim for 20% capacity while preserving user instructions and the latest "
+        "complete exchange. The hard safeguard is 95%. "
+        "Preserve unresolved work and evidence paths. "
         "Low capacity is never a reason to claim completion or abandon the task."
     )
 
@@ -253,10 +260,10 @@ def context_evaluation_band(tokens: int, maximum: int) -> int:
 
 
 def adaptive_context_target(maximum: int, entries: list[ContextMessage]) -> int:
-    """Keep useful history while reserving room for recent tool-batch growth."""
+    """Target substantial headroom; the runtime accounts for protected context."""
 
     del entries
-    return max(1, maximum * 35 // 100)
+    return max(1, maximum * CONTEXT_TARGET_PERCENT // 100)
 
 
 def should_optimize_tool_result(
@@ -614,7 +621,17 @@ def _split_large_message(
     payload: dict[str, Any],
     maximum_tokens: int,
 ) -> tuple[dict[str, Any], ...]:
+    # Summaries consume canonical evidence, not provider transport/reasoning fields.
+    # Flatten call arguments once before chunking: copying the calls into every
+    # chunk can otherwise exceed the summary model's window indefinitely.
     content = str(payload.get("content") or "")
+    if payload.get("tool_calls"):
+        content += "\nCompleted calls: " + json.dumps(payload["tool_calls"], ensure_ascii=False)
+    payload = {
+        key: value for key, value in payload.items()
+        if key in {"role", "name", "tool_call_id", "images"}
+    }
+    payload["content"] = content
     if ContextMessage("", payload).estimated_tokens <= maximum_tokens or not content:
         return (payload,)
     chunk_size = max(1, maximum_tokens * 4 - 128)

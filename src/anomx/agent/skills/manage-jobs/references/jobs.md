@@ -23,6 +23,10 @@ Existing different Work repositories are migrated into separate folders under th
 
 ## Compute submission and evidence
 
+For inference served by an AI backend, use [hosted AI models in jobs](ai-backends.md).
+The model's integration supplies inference; the Work's compute destination
+supplies the Python runtime. These are independent choices.
+
 Resolve `compute_integration` or `compute_service` from real capabilities; do not
 invent service IDs, GPU availability or runtime profiles. The selected target executes the whole frozen entrypoint. A shared
 `main.py` can dispatch `from training import run; result = run(inputs, work)`;

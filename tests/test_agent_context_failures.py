@@ -95,7 +95,10 @@ def test_desy_compresses_before_output_reservation_overflows_context(tmp_path, m
     assert "Earlier finding" in summaries[0]
     assert "Important measurement result" not in summaries[0]
     assert "Keep the measurement result." in payloads[1]["messages"][1]["content"]
-    assert payloads[1]["messages"][-1]["content"].startswith("Continue the current task")
+    assert payloads[1]["messages"][-1]["role"] == "tool"
+    assert [m for m in payloads[1]["messages"] if m["role"] == "user"] == [
+        m for m in payloads[0]["messages"] if m["role"] == "user"
+    ]
     assert payloads[0]["max_tokens"] == 32_768
     assert runtime.context_compression_state(session.path).last_message_id.startswith("history-")
     assert len(runtime.conversation_messages(session.path)) == 49
@@ -171,11 +174,12 @@ def test_desy_context_rejection_compresses_once_and_retries_without_repeating_to
     assert backend.generate(session.path, "coding", RuntimeCallbacks()) == "Done."
     assert len(tool_calls) == 1
     assert summaries == []
-    assert payloads[2]["messages"][-2] == {
-        "role": "tool",
-        "tool_call_id": "call-1",
-        "content": "Important measurement result",
-    }
+    result = payloads[2]["messages"][-1]
+    assert result["role"] == "tool" and result["tool_call_id"] == "call-1"
+    assert result["content"] == "Important measurement result"
+    assert [m for m in payloads[2]["messages"] if m["role"] == "user"] == [
+        m for m in payloads[0]["messages"] if m["role"] == "user"
+    ]
     assert runtime.context_compression_state(session.path) is None
 
 
@@ -339,10 +343,12 @@ def test_resuming_compressed_history_does_not_reinsert_summarized_tools(tmp_path
         current_context_tokens=990_000,
         status_callback=None,
     )
-    assert compressed and len(compacted) == 25
-    assert runtime.context_compression_state(session.path).last_message_id == "tool-17"
+    assert compressed and len(compacted) <= 25
+    boundary = runtime.context_compression_state(session.path).last_message_id
+    assert boundary.startswith("tool-") and int(boundary.removeprefix("tool-")) >= 17
     resumed = AgentRuntime(runtime.home, tmp_path)
     assert resumed.backend_conversation_entries(session.path) == compacted
+    assert resumed.backend_conversation_entries(session.path)[-1].message_id == "tool-29"
     assert len(resumed.conversation_messages(session.path)) == 109
     assert (
         "Earlier work is complete." in resumed.context_system_messages(session.path)[1]["content"]

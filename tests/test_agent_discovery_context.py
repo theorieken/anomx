@@ -53,7 +53,7 @@ def test_discovery_continues_after_production_sized_results(tmp_path, monkeypatc
     backend = _DesyReasoningBackend(runtime)
     raw = json.dumps({"ok": True, "values": "x" * (size - 26)})
     monkeypatch.setattr(
-        runtime, "_tool_for_call", lambda _: SimpleNamespace(execute=lambda *_: raw)
+        runtime, "_tool_for_call", lambda _: SimpleNamespace(name=tool, execute=lambda *_: raw)
     )
     runtime.context_optimizer = lambda *_: pytest.fail("Large results must not need a model")
     runtime.context_summarizer = lambda *_: pytest.fail("This short history must still fit")
@@ -146,4 +146,5 @@ def test_old_failed_discovery_can_reduce_below_limit_without_repeating_tools(tmp
     assert runtime.estimate_session_context_tokens(path) < 256_000 * 0.8
     assert runtime.conversation_messages(path) == original
     assert optimized[-1].payload["tool_call_id"] == "call-18"
-    assert summaries == []
+    assert summaries
+    assert runtime.context_compression_state(path).context_tokens_after <= 256_000 * 0.2

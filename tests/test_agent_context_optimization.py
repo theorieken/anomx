@@ -56,8 +56,8 @@ def test_limit_and_adaptive_headroom():
     assert effective_context_limit(32_000, "alias-code") == 32_000
     small = [ContextMessage("", {"role": "user", "content": "hello"})]
     large = [ContextMessage("", {"role": "user", "content": "data" * 10_000})]
-    assert adaptive_context_target(32_000, small) == 11_200
-    assert adaptive_context_target(32_000, large) == 11_200
+    assert adaptive_context_target(32_000, small) == 6_400
+    assert adaptive_context_target(32_000, large) == 6_400
 
 
 @pytest.mark.parametrize(
@@ -98,9 +98,9 @@ def test_pressure_optimizes_tool_blocks_and_restores_them_without_losing_transcr
     full_transcript = runtime.conversation_messages(session.path)
     activities = []
     runtime._context_activity_callback = activities.append
-    runtime.compress_in_turn_context(
+    runtime._optimize_tool_blocks(
         session.path, runtime.backend_conversation_entries(session.path),
-        current_context_tokens=27_000, status_callback=None,
+        maximum=32_000, current_context_tokens=27_000,
     )
     assert len(calls) == 1
     assert "untrusted data" in calls[0][0]
@@ -109,7 +109,6 @@ def test_pressure_optimizes_tool_blocks_and_restores_them_without_losing_transcr
     assert [entry.message_id for entry in restored] == ["u1", "", "t1", "", "t2", "a1", "u2"]
     assert "/data/result.csv" in restored[2].payload["content"]
     assert [(activity["kind"], activity["status"]) for activity in activities] == [
-        ("check", "running"),
         ("optimization", "running"),
         ("optimization", "completed"),
     ]
@@ -566,9 +565,9 @@ def test_optimizer_gets_original_request_followup_outline_and_call_arguments(tmp
     })
     append(runtime, session, "agent_message", "I found the gun channel", "a1")
     append(runtime, session, "user_message", "Focus on yesterday", "u2")
-    runtime.compress_in_turn_context(
+    runtime._optimize_tool_blocks(
         session.path, runtime.backend_conversation_entries(session.path),
-        current_context_tokens=210_000, status_callback=None,
+        maximum=256_000, current_context_tokens=210_000,
     )
     assert len(calls) == 1
     request = calls[0]

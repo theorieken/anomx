@@ -21,7 +21,6 @@ from anomx.agent.base.backends import (
     anthropic_token_usage,
 )
 from anomx.agent.context_management import (
-    CONTINUE_AFTER_COMPRESSION_PROMPT,
     ContextMessage,
     projected_context_tokens,
     tool_call_payload,
@@ -131,7 +130,7 @@ class AnthropicCompatibleBackend(BaseBackend):
                         transient_context_message("user", continuation_prompt)
                     )
                     context_entries.extend(pending_entries)
-                    context_entries, compressed = self.runtime.compress_in_turn_context(
+                    context_entries, context_changed = self.runtime.compress_in_turn_context(
                         session_path,
                         context_entries,
                         current_context_tokens=projected_context_tokens(
@@ -141,13 +140,7 @@ class AnthropicCompatibleBackend(BaseBackend):
                         ),
                         status_callback=callbacks.status,
                     )
-                    if compressed:
-                        context_entries.append(
-                            transient_context_message(
-                                "user",
-                                CONTINUE_AFTER_COMPRESSION_PROMPT,
-                            )
-                        )
+                    if context_changed:
                         messages = self._anthropic_messages(
                             [entry.payload for entry in context_entries],
                             self.provider_key,
@@ -168,7 +161,7 @@ class AnthropicCompatibleBackend(BaseBackend):
 
             pending_entries = self._anthropic_context_entries(response, tool_outputs)
             context_entries.extend(pending_entries)
-            context_entries, compressed = self.runtime.compress_in_turn_context(
+            context_entries, context_changed = self.runtime.compress_in_turn_context(
                 session_path,
                 context_entries,
                 current_context_tokens=projected_context_tokens(
@@ -178,13 +171,7 @@ class AnthropicCompatibleBackend(BaseBackend):
                 ),
                 status_callback=callbacks.status,
             )
-            if compressed:
-                context_entries.append(
-                    transient_context_message(
-                        "user",
-                        CONTINUE_AFTER_COMPRESSION_PROMPT,
-                    )
-                )
+            if context_changed:
                 messages = self._anthropic_messages(
                     [entry.payload for entry in context_entries],
                     self.provider_key,

@@ -49,6 +49,9 @@ from anomx.agent.base.tools import (
     operator_tool_detail,
 )
 from anomx.agent.context_management import (
+    CONTEXT_CHECKPOINT_PERCENT,
+    CONTEXT_HARD_LIMIT_PERCENT,
+    CONTEXT_TARGET_PERCENT,
     HISTORY_MESSAGE_LIMIT,
     ContextCompressionState,
     ContextMessage,
@@ -1512,6 +1515,7 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
         follow_up: bool = False,
         force: bool = False,
         activity: dict[str, Any] | None = None,
+        allow_model_reduction: bool = True,
     ) -> tuple[list[ContextMessage], bool]:
         """Prune results independently; never merge calls, results, or assistant text."""
 
@@ -1542,6 +1546,11 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
             file_backed = len(str(entry.payload.get("content", ""))) > inline_result_limit(
                 str(entry.payload.get("name", ""))
             )
+            if not allow_model_reduction and not file_backed and not force:
+                # The history summarizer needs the evidence, not freshly shortened
+                # previews. Forced provider recovery may still externalize a lone
+                # tool result when there is no older history to summarize.
+                continue
             if (
                 index >= recent_boundary and not file_backed and not force
                 and current_context_tokens < maximum * 95 // 100
@@ -1559,15 +1568,16 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
             # Old sessions can contain results produced before the inline limit.
             # Preserve those results in files instead of asking a model to rewrite them.
             try:
-                reduced = (
-                    store_tool_result(
+                reduced = None
+                if file_backed:
+                    reduced = store_tool_result(
                         str(entry.payload["content"]),
                         self.home.responses_dir,
                         tool=str(entry.payload.get("name", "")),
                         maximum_preview=1200,
                     )
-                    if file_backed
-                    else self._optimize_context_data(
+                elif allow_model_reduction:
+                    reduced = self._optimize_context_data(
                         [entry],
                         target_tokens=max(256, min(4096, size // 3)),
                         task_context=context,
@@ -1575,7 +1585,6 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
                             session_path, activity
                         ),
                     )
-                )
             except Exception:
                 # Invalid or failed optional reductions leave the original intact.
                 reduced = None
@@ -1656,13 +1665,14 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
         tokens = max(estimate, current_context_tokens)
         pressure.tokens, pressure.estimate = tokens, estimate
         requested = pressure.requested
-        mandatory = force or tokens * 100 >= maximum * 95
+        mandatory = force or tokens * 100 >= maximum * CONTEXT_HARD_LIMIT_PERCENT
+        checkpoint = mandatory or requested or pressure.checkpoint_due(maximum)
         band = context_evaluation_band(tokens, maximum)
         previous_band, previous_count = self._context_evaluations.get(session_path, (0, 0))
         many_messages = len(entries) >= HISTORY_MESSAGE_LIMIT
         evaluate = (
             follow_up
-            or mandatory
+            or checkpoint
             or requested
             or band > previous_band
             or len(entries) >= previous_count + 24
@@ -1693,6 +1703,12 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
         optimized, changed = entries, False
         failed = False
         try:
+            summary_prefix = history_compression_prefix(
+                entries, max(0, len(entries) - max(1, minimum_retained_messages))
+            )
+            has_summary_history = any(
+                entry.payload.get("role") != "user" for entry in summary_prefix
+            )
             optimized, changed = self._optimize_tool_blocks(
                 session_path,
                 entries,
@@ -1701,14 +1717,25 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
                 follow_up=follow_up,
                 force=force,
                 activity=activity,
+                allow_model_reduction=(
+                    not has_summary_history
+                    or (not checkpoint and tokens * 100 < maximum * CONTEXT_CHECKPOINT_PERCENT)
+                ),
             )
             new_estimate = self._estimate_context_tokens(session_path, optimized)
             tokens = max(new_estimate, int(tokens * new_estimate / max(1, estimate)))
-            mandatory = force or tokens * 100 >= maximum * 95
+            mandatory = force or tokens * 100 >= maximum * CONTEXT_HARD_LIMIT_PERCENT
             # Message count is a cheap evaluation checkpoint, never a reason
             # to discard history while the configured token budget has room.
-            if mandatory or requested:
+            if checkpoint and (
+                force or requested or tokens > adaptive_context_target(maximum, optimized)
+            ):
                 pressure.defer()
+
+                def announce_summary() -> None:
+                    activity.update(kind="compression", level="history")
+                    self._context_model_request(session_path, activity)
+
                 try:
                     optimized, summarized = self._compress_context_entries(
                         session_path,
@@ -1718,15 +1745,14 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
                         minimum_retained_messages=minimum_retained_messages,
                         compress_all=compress_all,
                         force=True,
-                        on_model_request=lambda: (
-                            activity.update(kind="compression", level="history"),
-                            self._context_model_request(session_path, activity),
-                        ),
+                        on_model_request=announce_summary,
                         diagnostics=activity,
                     )
                     changed = changed or summarized
                     if summarized:
-                        tokens = self.context_compression_state(session_path).context_tokens_after
+                        compression = self.context_compression_state(session_path)
+                        assert compression is not None
+                        tokens = compression.context_tokens_after
                         pressure.reviewed_tokens = tokens
                 except Exception as error:
                     if mandatory:
@@ -1785,7 +1811,9 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
         current_context_tokens = max(current_context_tokens, estimated_context_tokens)
         token_scale = max(1.0, current_context_tokens / estimated_context_tokens)
         del compress_all
-        pressure = current_context_tokens >= maximum_context_tokens * 95 // 100
+        pressure = (
+            current_context_tokens * 100 >= maximum_context_tokens * CONTEXT_CHECKPOINT_PERCENT
+        )
         if not (force or pressure):
             return entries, False
 
@@ -1806,17 +1834,30 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
                 )
             summary_backend, summary_model = background_model
 
-        target_context_tokens = int(min(
+        requested_target = min(
             adaptive_context_target(maximum_context_tokens, entries),
             current_context_tokens // 2,
-        ) / token_scale)
-        target_percent = target_context_tokens * 100 // maximum_context_tokens
+        )
+        target_context_tokens = int(requested_target / token_scale)
         instructions = self._instructions(session_path, include_previous_conversation=False)
         tool_context = json.dumps(self._tool_definitions())
         fixed_tokens = estimate_backend_context_tokens(
             instructions + tool_context + "\n\n" + self._previous_conversation(""), ()
         )
         summary_budget = max(256, min(4096, (target_context_tokens - fixed_tokens) // 4))
+        minimum_prefix = budgeted_history_compression_prefix(
+            entries,
+            maximum_retained_tokens=0,
+            minimum_retained_messages=minimum_retained_messages,
+            preferred_retained_messages=1,
+        )
+        minimum_tokens = fixed_tokens + sum(
+            entry.estimated_tokens for entry in retained_history(entries, len(minimum_prefix))
+        )
+        desired_target = target_context_tokens
+        # The fixed prompt, real user instructions and latest complete exchange
+        # cannot be discarded to satisfy a percentage. Make that floor explicit.
+        target_context_tokens = max(target_context_tokens, minimum_tokens + summary_budget + 64)
         prefix = budgeted_history_compression_prefix(
             entries,
             maximum_retained_tokens=target_context_tokens - fixed_tokens - summary_budget,
@@ -1857,7 +1898,11 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
         )
         details = diagnostics if diagnostics is not None else {}
         details.update(
-            target_context_tokens=target_context_tokens,
+            desired_context_tokens=requested_target,
+            target_context_tokens=int(target_context_tokens * token_scale),
+            minimum_context_tokens=int(minimum_tokens * token_scale),
+            target_limited_by="protected_context" if target_context_tokens > desired_target else "",
+            token_estimate_scale=token_scale,
             retained_message_count=len(remaining_entries),
             retained_context_tokens=fixed_tokens
             + sum(entry.estimated_tokens for entry in remaining_entries),
@@ -1953,7 +1998,11 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
                 candidate_context_tokens=compressed_tokens,
                 summary_tokens=summary_tokens,
             )
-            if summary_tokens <= summary_budget and compressed_tokens < safe_limit:
+            if (
+                summary_tokens <= summary_budget
+                and compressed_tokens <= target_context_tokens
+                and compressed_tokens < safe_limit
+            ):
                 break
             summary_budget = max(1, summary_budget // 2)
         else:
@@ -1983,7 +2032,7 @@ class AgentRuntime(WorkspaceStorageMixin, PendingApprovalsMixin):
             ),
             context_tokens_before=current_context_tokens,
             maximum_context_tokens=maximum_context_tokens,
-            target_percent=target_percent,
+            target_percent=CONTEXT_TARGET_PERCENT,
             context_tokens_after=int(compressed_tokens * token_scale),
             reason="context_pressure" if pressure else "agent_request",
         )

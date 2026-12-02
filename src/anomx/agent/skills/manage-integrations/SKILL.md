@@ -1,10 +1,10 @@
 ---
 name: manage-integrations
-description: Discover the user's configured Anomx integrations, inspect connector capabilities and health, and choose real compute or storage destinations for a job or dataset.
+description: Discover configured Anomx integrations, inspect connector capabilities and health, and choose compute, storage or hosted AI models for jobs and datasets.
 metadata:
     title: Manage Integrations
     requires_platform: true
-    keywords: integration, connector, Maxwell, compute, filesystem, storage, credentials
+    keywords: integration, connector, Maxwell, compute, filesystem, storage, credentials, AI backend, model provider
 ---
 
 # Integrations and capabilities
@@ -25,9 +25,15 @@ integration's canonical reference, not a connector UUID, as the destination.
   lists supported output destinations; it does not enumerate training files.
 - DAQ: use `GET /jobs/build-options` for available acquisition services/stores,
   `retrieve-data` for channel discovery and `manage-acquisition` for recording.
-- Language models: `/integrations/llm-options` and
-  `/integrations/<id>/language-models` concern the agent's LLM. They do not select
-  the compute destination for a forecasting model.
+- AI backends: `connector.kind=ai_backend` serves a model catalog through
+  `GET /integrations/<id>/models`; import with `POST` to that endpoint and a
+  returned `model` identifier. Select by capabilities: `chat` for agent language
+  settings, `inference` for hosted models in jobs via `work.infer_model(...)`.
+  Read the imported model's live `/models/models/<id>/definition`. AI backends
+  are not Work `compute_integration` destinations. Use `manage-jobs` for saved
+  inference configurations and `use-helmholtz-model-zoo` when available for HMZ.
+  Legacy `/integrations/llm-options` and `/integrations/<id>/language-models`
+  remain language-only; they do not enumerate all hosted inference models.
 
 `POST /integrations/<id>/check-connection` refreshes connection health when needed;
 it does not prove that a training workload has its dependencies. Reuse authenticated

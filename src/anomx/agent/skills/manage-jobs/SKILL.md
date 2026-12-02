@@ -1,6 +1,6 @@
 ---
 name: manage-jobs
-description: Quickly summarize job status, or configure, start, pause, stop and diagnose Anomx jobs when requested.
+description: Summarize, configure, run and diagnose Anomx jobs, including reusable and scheduled inference through generic AI backend integrations.
 metadata:
     title: Manage Jobs
     hidden: true
@@ -42,8 +42,21 @@ Only expand further for a concrete unresolved question or explicit audit request
 
 ## Configure and operate jobs
 
-For compute jobs, resolve the actual compute integration/service early and prefer
-remote execution unless the user asks for local work. Choose the target before
+First distinguish the workspace's compute destination from a hosted AI model's
+provider. For jobs using AI backend integrations, read
+[hosted AI models in jobs](references/ai-backends.md): discover the live catalog,
+import a model with the `inference` capability, inspect its live definition, and
+call `work.infer_model(...)` from the saved workspace. The model reference selects
+the AI integration; `compute_integration` only selects a compute system. A light
+provider-only workflow can run on the task worker with
+`configuration.execution_target="local"`; preprocessing may independently need
+a compute service. For Helmholtz Model Zoo details, use `use-helmholtz-model-zoo`
+when available. Chat-only models require their chat workflow and are not usable
+through the hosted inference callback merely because they are AI backends.
+
+For jobs that execute scientific code themselves, resolve the actual compute
+integration/service early and prefer remote execution unless the user asks for
+local work. Choose the target before
 ML dependency checks or large reads. Agent-shell libraries are not worker
 capabilities: a missing Torch import there must not trigger a scratch ML install
 or block a remote job. The whole workspace entrypoint runs on its selected compute target. Import scientific modules there.

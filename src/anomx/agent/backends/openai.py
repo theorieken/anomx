@@ -22,7 +22,6 @@ from anomx.agent.base.backends import (
     openai_token_usage,
 )
 from anomx.agent.context_management import (
-    CONTINUE_AFTER_COMPRESSION_PROMPT,
     ContextMessage,
     projected_context_tokens,
     tool_call_payload,
@@ -131,7 +130,7 @@ class OpenAIBackend(BaseBackend):
                         transient_context_message("user", continuation_prompt)
                     )
                     context_entries.extend(pending_entries)
-                    context_entries, compressed = self.runtime.compress_in_turn_context(
+                    context_entries, _ = self.runtime.compress_in_turn_context(
                         session_path,
                         context_entries,
                         current_context_tokens=projected_context_tokens(
@@ -141,13 +140,6 @@ class OpenAIBackend(BaseBackend):
                         ),
                         status_callback=callbacks.status,
                     )
-                    if compressed:
-                        context_entries.append(
-                            transient_context_message(
-                                "user",
-                                CONTINUE_AFTER_COMPRESSION_PROMPT,
-                            )
-                        )
                     payload = {
                         "model": model,
                         "store": False,
@@ -172,7 +164,7 @@ class OpenAIBackend(BaseBackend):
 
             pending_entries = self._openai_context_entries(response, tool_outputs)
             context_entries.extend(pending_entries)
-            context_entries, compressed = self.runtime.compress_in_turn_context(
+            context_entries, _ = self.runtime.compress_in_turn_context(
                 session_path,
                 context_entries,
                 current_context_tokens=projected_context_tokens(
@@ -182,13 +174,6 @@ class OpenAIBackend(BaseBackend):
                 ),
                 status_callback=callbacks.status,
             )
-            if compressed:
-                context_entries.append(
-                    transient_context_message(
-                        "user",
-                        CONTINUE_AFTER_COMPRESSION_PROMPT,
-                    )
-                )
 
             payload = {
                 "model": model,

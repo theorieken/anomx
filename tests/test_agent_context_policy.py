@@ -86,7 +86,7 @@ def test_tools_and_instructions_follow_pressure(tmp_path, tokens, available, urg
     tools = {tool["name"] for tool in runtime._tool_definitions()}
     instructions = runtime._instructions(path)
     assert ("compress_context" in tools) is available
-    assert ("really important that you compress soon" in instructions) is urgent
+    assert ("checkpoints older history automatically" in instructions) is urgent
     assert instructions.count("## Context capacity") <= 1
 
 

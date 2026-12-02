@@ -38,7 +38,9 @@ class WorkContext:
     A host can supply live signal subscriptions, acquisition control, event and object
     creation, email delivery, and channel publication. Other callbacks are
     ``log``, ``notify``, ``detection``, ``metric``,
-    ``artifact``, ``publish_model``, ``model_artifact``, and ``compute``. Dataset callbacks
+    ``artifact``, ``publish_model``, ``model_artifact``, and ``compute``. Provider inference
+    uses ``submit_provider_model``, ``provider_model_status`` and ``provider_model_results``.
+    Dataset callbacks
     are ``describe_dataset``, ``describe_dataset_selection``, and ``read_dataset``;
     ``dataset_cache_namespace`` optionally enables caching scoped to the host and user.
     Callbacks receive keyword
@@ -85,7 +87,10 @@ class WorkContext:
         callback = self.callbacks.get(event_kind)
         if callback is not None:
             result = callback(**payload)
-        elif event_kind in {"compute", "publish_model", "model_artifact"}:
+        elif event_kind in {
+            "compute", "publish_model", "model_artifact", "submit_provider_model",
+            "provider_model_status", "provider_model_results",
+        }:
             raise RuntimeError(f"This execution host does not provide `{event_kind}`.")
         else:
             result = None
@@ -404,6 +409,29 @@ class WorkContext:
         if hashlib.sha256(payload).hexdigest() != response.get("checksum_sha256"):
             raise ValueError("The model artifact checksum does not match.")
         return ONNXModel(payload)
+
+    def infer_model(
+        self,
+        reference: str,
+        inputs: Mapping[str, Any] | None = None,
+        *,
+        files: Mapping[str, str | Path | Sequence[str | Path]] | None = None,
+        timeout_seconds: float = 3600,
+        poll_seconds: float = 5,
+    ) -> dict[str, Any]:
+        """Run an imported provider model and retain its outputs through the host.
+
+        Inputs follow the model's discovered schema. File fields accept local paths
+        via ``files``, or host file references via ``inputs``. Credentials stay in
+        the host. Results contain artifact references and bounded output previews.
+        Cancellation stops waiting; a remote provider may continue its own job.
+        """
+        from anomx.execution.work.provider_models import infer_model
+
+        return infer_model(
+            self, reference, inputs, files=files,
+            timeout_seconds=timeout_seconds, poll_seconds=poll_seconds,
+        )
 
     def dataset(
         self,

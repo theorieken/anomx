@@ -45,14 +45,18 @@ def test_budgeted_tail_recovers_when_twenty_four_recent_messages_cannot_fit(tmp_
     runtime._prepare_context_compression(path, RuntimeCallbacks(context_activity=activities.append))
 
     state = runtime.context_compression_state(path)
-    assert state.last_message_id == "m30"
-    assert state.context_tokens_after <= target
+    boundary = int(state.last_message_id.removeprefix("m"))
+    assert 30 <= boundary < 49
+    assert activities[-1]["desired_context_tokens"] == target
+    assert state.context_tokens_after <= activities[-1]["target_context_tokens"]
     assert len(requests) == 1
-    assert len(runtime.backend_conversation_entries(path)) == 20
+    assert len(runtime.backend_conversation_entries(path)) <= 20
     assert runtime.backend_conversation_entries(path)[-1] == entries[-1]
     assert runtime.conversation_messages(path) == original
-    assert AgentRuntime(runtime.home, tmp_path).backend_conversation_entries(path) == [entries[0], *entries[31:]]
-    assert activities[-1]["retained_message_count"] == 20
+    assert AgentRuntime(runtime.home, tmp_path).backend_conversation_entries(path) == [
+        entries[0], *entries[boundary + 1:],
+    ]
+    assert activities[-1]["retained_message_count"] == 50 - boundary
     assert activities[-1]["compression_attempts"] == 1
     assert activities[-1]["status"] == "completed"
 

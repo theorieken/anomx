@@ -25,7 +25,6 @@ from anomx.agent.base.backends import (
     strip_thinking_tags,
 )
 from anomx.agent.context_management import (
-    CONTINUE_AFTER_COMPRESSION_PROMPT,
     ContextMessage,
     projected_context_tokens,
     tool_call_payload,
@@ -112,7 +111,7 @@ class OpenAICompatibleChatBackend(BaseBackend):
                             transient_context_message("user", followup)
                         )
                         context_entries.extend(pending_entries)
-                        context_entries, compressed = (
+                        context_entries, context_changed = (
                             self.runtime.compress_in_turn_context(
                                 session_path,
                                 context_entries,
@@ -124,13 +123,7 @@ class OpenAICompatibleChatBackend(BaseBackend):
                                 status_callback=callbacks.status,
                             )
                         )
-                        if compressed:
-                            context_entries.append(
-                                transient_context_message(
-                                    "user",
-                                    CONTINUE_AFTER_COMPRESSION_PROMPT,
-                                )
-                            )
+                        if context_changed:
                             messages = self._chat_messages_from_entries(
                                 session_path,
                                 model,
@@ -154,7 +147,7 @@ class OpenAICompatibleChatBackend(BaseBackend):
                         transient_context_message("user", continuation_prompt)
                     )
                     context_entries.extend(pending_entries)
-                    context_entries, compressed = self.runtime.compress_in_turn_context(
+                    context_entries, context_changed = self.runtime.compress_in_turn_context(
                         session_path,
                         context_entries,
                         current_context_tokens=projected_context_tokens(
@@ -164,13 +157,7 @@ class OpenAICompatibleChatBackend(BaseBackend):
                         ),
                         status_callback=callbacks.status,
                     )
-                    if compressed:
-                        context_entries.append(
-                            transient_context_message(
-                                "user",
-                                CONTINUE_AFTER_COMPRESSION_PROMPT,
-                            )
-                        )
+                    if context_changed:
                         messages = self._chat_messages_from_entries(
                             session_path,
                             model,
@@ -196,7 +183,7 @@ class OpenAICompatibleChatBackend(BaseBackend):
             messages.extend(tool_messages)
             pending_entries = self._chat_context_entries(response, tool_messages)
             context_entries.extend(pending_entries)
-            context_entries, compressed = self.runtime.compress_in_turn_context(
+            context_entries, context_changed = self.runtime.compress_in_turn_context(
                 session_path,
                 context_entries,
                 current_context_tokens=projected_context_tokens(
@@ -206,13 +193,7 @@ class OpenAICompatibleChatBackend(BaseBackend):
                 ),
                 status_callback=callbacks.status,
             )
-            if compressed:
-                context_entries.append(
-                    transient_context_message(
-                        "user",
-                        CONTINUE_AFTER_COMPRESSION_PROMPT,
-                    )
-                )
+            if context_changed:
                 messages = self._chat_messages_from_entries(
                     session_path,
                     model,
