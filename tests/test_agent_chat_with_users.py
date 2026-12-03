@@ -58,6 +58,51 @@ def test_message_retries_have_stable_delivery_ids_and_new_messages_do_not(messag
     assert requests[0]["path"] == f"/chats/chats/{args['thread_id']}/messages/"
 
 
+def test_unsolicited_message_warning_requires_an_explicit_confirmed_call(messaging, monkeypatch):
+    _, requests, context = messaging
+    warning = {
+        "ok": False,
+        "status_code": 409,
+        "response": {
+            "code": "agent_message_confirmation_required",
+            "detail": "Message not sent. Do not retry automatically.",
+            "confirmation_token": "server-signed-confirmation",
+        },
+    }
+
+    def call(connection, **kwargs):
+        requests.append(kwargs)
+        if kwargs["body"].get("confirmation_token"):
+            return {"ok": True, "response": {"id": "delivered"}}
+        return warning
+
+    monkeypatch.setattr("anomx.agent.tools.use_anomx_api.call_anomx_api", call)
+    tool = ChatWithUsersTool()
+    args = {
+        "action": "send", "thread_id": str(uuid4()),
+        "content": "An important update", "delivery_key": "incident:123",
+    }
+    result = json.loads(tool.execute(args, context))
+    assert result == warning
+    assert len(requests) == 1
+    assert "confirmation_token" not in requests[0]["body"]
+    assert json.loads(tool.execute(args, context))["ok"] is False
+    token = result["response"]["confirmation_token"]
+    assert json.loads(tool.execute({**args, "confirmation_token": token}, context))["ok"]
+    assert requests[2]["body"] == {**requests[0]["body"], "confirmation_token": token}
+
+
+@pytest.mark.parametrize("token", [True, {}, "", "x" * 4097])
+def test_invalid_confirmation_does_not_make_a_request(messaging, token):
+    _, requests, context = messaging
+    result = ChatWithUsersTool().execute({
+        "action": "send", "thread_id": str(uuid4()), "content": "Hello",
+        "delivery_key": "update", "confirmation_token": token,
+    }, context)
+    assert json.loads(result)["ok"] is False
+    assert not requests
+
+
 @pytest.mark.parametrize(
     "args",
     [
