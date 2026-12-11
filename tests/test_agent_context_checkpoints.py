@@ -59,7 +59,7 @@ def test_repeated_automatic_checkpoints_reach_twenty_percent_and_survive_restart
         assert state.target_percent == 20
         assert state.context_tokens_after <= 51_200
         assert activities[-1]["target_limited_by"] == ""
-        assert remaining[0].message_id == "request"
+        assert remaining[0].message_id != "request"
         assert remaining[-1].message_id == f"{cycle}-{count - 1}"
         assert runtime.conversation_messages(path) == original
         assert AgentRuntime(runtime.home, tmp_path).backend_conversation_entries(path) == remaining
@@ -71,7 +71,9 @@ def test_repeated_automatic_checkpoints_reach_twenty_percent_and_survive_restart
                 status_callback=None,
             ) == (remaining, False)
         assert len(summaries) == calls
-    assert len(summaries) >= 3
+    assert summaries == []
+    assert state.omitted_item_count > 0
+    assert len(state.history_items) <= 50
 
 
 def test_pressure_checkpoint_skips_small_model_reductions(tmp_path, monkeypatch):
@@ -101,7 +103,8 @@ def test_pressure_checkpoint_skips_small_model_reductions(tmp_path, monkeypatch)
     )
     assert changed and activities[-1]["kind"] == "compression"
     assert reductions == []
-    assert any("Required revision is 2." in prompt for prompt in summaries)
+    assert summaries == []
+    assert "Required revision is 2." not in runtime.context_compression_state(path).summary
     assert runtime.context_compression_state(path).context_tokens_after <= 51_200
     assert remaining[-1].message_id == "tool-1"
     assert remaining[-1].payload["content"] == entries[-1].payload["content"]
@@ -127,27 +130,34 @@ def test_protected_context_floor_is_reported_instead_of_dropping_instructions(
     assert detail["minimum_context_tokens"] > 51_200
     assert detail["target_limited_by"] == "protected_context"
     assert 51_200 < detail["context_tokens_after"] <= detail["target_context_tokens"]
-    assert remaining[0] == entries[0] and remaining[-1] == entries[-1]
+    assert remaining[-1] == entries[-1]
 
 
-def test_failed_automatic_summary_has_cooldown_but_hard_limit_still_retries(
+def test_failed_automatic_checkpoint_has_cooldown_but_hard_limit_still_retries(
     tmp_path, monkeypatch,
 ):
     calls = []
-    runtime, path = checkpoint_runtime(tmp_path, monkeypatch, lambda *_: calls.append(True))
+    runtime, path = checkpoint_runtime(tmp_path, monkeypatch, None)
     add_history(runtime, path, 0)
     entries = runtime.backend_conversation_entries(path)
     before = runtime._estimate_context_tokens(path, entries)
+    original_compress = runtime._compress_context_entries
+
+    def fail(*args, **kwargs):
+        calls.append(True)
+        raise ValueError("Checkpoint storage unavailable")
+
+    monkeypatch.setattr(runtime, "_compress_context_entries", fail)
     for _ in range(8):
         assert runtime.compress_in_turn_context(
             path, entries, current_context_tokens=before, status_callback=None,
         ) == (entries, False)
     assert calls == [True]
-    runtime.context_summarizer = lambda *_: calls.append(True) or "Retained constraints."
-    runtime.compress_in_turn_context(
+    monkeypatch.setattr(runtime, "_compress_context_entries", original_compress)
+    _, changed = runtime.compress_in_turn_context(
         path, entries, current_context_tokens=245_000, status_callback=None,
     )
-    assert len(calls) > 1 and runtime.context_compression_state(path)
+    assert changed and runtime.context_compression_state(path)
 
 
 def test_large_native_call_arguments_are_split_without_repeating_transport():

@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 from copy import deepcopy
+from pathlib import Path
 from urllib.error import HTTPError
 
 import pytest
@@ -91,14 +92,13 @@ def test_desy_compresses_before_output_reservation_overflows_context(tmp_path, m
     monkeypatch.setattr(backend, "_execute_chat_completion_tools", tool_output)
 
     assert backend.generate(session.path, "coding", RuntimeCallbacks()) == "Done."
-    assert len(summaries) == 1
-    assert "Earlier finding" in summaries[0]
-    assert "Important measurement result" not in summaries[0]
-    assert "Keep the measurement result." in payloads[1]["messages"][1]["content"]
+    assert summaries == []
+    memory = payloads[1]["messages"][1]
+    assert memory["role"] == "system"
+    assert "Earlier finding" in memory["content"]
+    assert "Important measurement result" not in memory["content"]
     assert payloads[1]["messages"][-1]["role"] == "tool"
-    assert [m for m in payloads[1]["messages"] if m["role"] == "user"] == [
-        m for m in payloads[0]["messages"] if m["role"] == "user"
-    ]
+    assert not [m for m in payloads[1]["messages"] if m["role"] == "user"]
     assert payloads[0]["max_tokens"] == 32_768
     assert runtime.context_compression_state(session.path).last_message_id.startswith("history-")
     assert len(runtime.conversation_messages(session.path)) == 49
@@ -107,20 +107,26 @@ def test_desy_compresses_before_output_reservation_overflows_context(tmp_path, m
 @pytest.mark.parametrize(
     "summary", [None, "", "unchanged context " * 500_000], ids=["none", "empty", "oversized"]
 )
-def test_failed_compression_does_not_send_another_oversized_request(tmp_path, monkeypatch, summary):
-    runtime, session, backend = desy_runtime(tmp_path, lambda *_: summary)
+def test_legacy_summary_callback_is_unused_during_provider_recovery(tmp_path, monkeypatch, summary):
+    summaries = []
+    runtime, session, backend = desy_runtime(
+        tmp_path, lambda *_: summaries.append(True) or summary,
+    )
+    responses = iter([
+        tool_response(990_000),
+        OpenAIChatCompletionStreamResponse("Done.", (), {"role": "assistant", "content": "Done."}),
+    ])
     requests = []
     monkeypatch.setattr(
         backend, "_stream_chat_completion",
-        lambda *_: requests.append(True) or tool_response(990_000),
+        lambda *_: requests.append(True) or next(responses),
     )
     monkeypatch.setattr(backend, "_execute_chat_completion_tools", tool_output)
 
-    with pytest.raises(AgentBackendError) as error:
-        backend.generate(session.path, "coding", RuntimeCallbacks())
-    assert error.value.code == "context_compression_failed"
-    assert len(requests) == 1
-    assert runtime.context_compression_state(session.path) is None
+    assert backend.generate(session.path, "coding", RuntimeCallbacks()) == "Done."
+    assert len(requests) == 2
+    assert summaries == []
+    assert runtime.context_compression_state(session.path).version == 2
 
 
 def test_desy_context_rejection_compresses_once_and_retries_without_repeating_tools(
@@ -176,11 +182,12 @@ def test_desy_context_rejection_compresses_once_and_retries_without_repeating_to
     assert summaries == []
     result = payloads[2]["messages"][-1]
     assert result["role"] == "tool" and result["tool_call_id"] == "call-1"
-    assert result["content"] == "Important measurement result"
-    assert [m for m in payloads[2]["messages"] if m["role"] == "user"] == [
-        m for m in payloads[0]["messages"] if m["role"] == "user"
-    ]
-    assert runtime.context_compression_state(session.path) is None
+    preview = json.loads(result["content"])
+    assert preview["result_mode"] == "file"
+    assert Path(preview["result_path"]).read_text() == "Important measurement result\n" * 500
+    assert not [m for m in payloads[2]["messages"] if m["role"] == "user"]
+    assert "User: Inspect this data." in payloads[2]["messages"][1]["content"]
+    assert summaries == []
 
 
 def test_repeated_context_rejection_is_a_terminal_failure(tmp_path, monkeypatch):
@@ -248,21 +255,24 @@ def test_long_history_updates_memory_and_preserves_recent_tool_pairs(tmp_path):
         )
     runtime.compress_in_turn_context(session.path, runtime.backend_conversation_entries(session.path), current_context_tokens=990_000, status_callback=None)
     state = runtime.context_compression_state(session.path)
-    assert len(summaries) == 2
-    assert "Previous summary:\nSummary 1." in summaries[1]
-    assert state.summary == "Summary 2."
+    assert summaries == []
+    assert len(state.history_items) <= 50
+    assert "Tool: read" in state.summary
+    assert state.omitted_item_count > first.omitted_item_count
     assert state.compressed_message_count > first.compressed_message_count
     restored = AgentRuntime(runtime.home, tmp_path).backend_conversation_entries(session.path)
-    assert restored[0].payload["role"] == "user"
-    assert restored[1].payload["role"] == "assistant"
+    assert restored[0].payload["role"] == "assistant"
     assert restored[-1].message_id == "tool-19"
     assert len(restored) < 25
     assert restored[-2].payload["tool_calls"][0]["id"] == restored[-1].payload["tool_call_id"]
-    assert restored[1].payload["tool_calls"][0]["id"] == restored[2].payload["tool_call_id"]
+    assert restored[0].payload["tool_calls"][0]["id"] == restored[1].payload["tool_call_id"]
 
 
-def test_runtime_surfaces_empty_summary_as_failure(tmp_path, monkeypatch):
-    runtime, session, _ = desy_runtime(tmp_path, lambda *_: None)
+def test_runtime_surfaces_irreducible_context_as_failure(tmp_path, monkeypatch):
+    runtime, session, _ = desy_runtime(tmp_path, None)
+    runtime.home.append_session_event(session.path, "user_message", {
+        "message_id": "latest", "message": "irreducible " * 500_000,
+    })
     monkeypatch.setattr(
         _DesyReasoningBackend, "_stream_chat_completion", lambda *_: tool_response(990_000),
     )
@@ -351,5 +361,5 @@ def test_resuming_compressed_history_does_not_reinsert_summarized_tools(tmp_path
     assert resumed.backend_conversation_entries(session.path)[-1].message_id == "tool-29"
     assert len(resumed.conversation_messages(session.path)) == 109
     assert (
-        "Earlier work is complete." in resumed.context_system_messages(session.path)[1]["content"]
+        "Tool: read" in resumed.context_system_messages(session.path)[1]["content"]
     )

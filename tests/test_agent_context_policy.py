@@ -55,23 +55,25 @@ def test_repeated_scheduled_prompt_no_longer_makes_compression_impossible(tmp_pa
     runtime._prepare_context_compression(path, RuntimeCallbacks())
     state = runtime.context_compression_state(path)
     assert state and state.context_tokens_after < 256_000 * 0.5
-    assert len(summaries) < 4
+    assert summaries == []
     assert runtime.conversation_messages(path) == original
     restarted = AgentRuntime(runtime.home, tmp_path)
     remaining = restarted.backend_conversation_entries(path)
-    assert any(entry.message_id == "steering" for entry in remaining)
+    assert not any(entry.message_id == "steering" for entry in remaining)
+    assert state.omitted_item_count > 1000
+    assert len(state.history_items) <= 50
     assert remaining[-1].message_id == "a699"
     assert any(entry.payload.get("content") == repeated.strip() for entry in remaining)
 
 
-def test_duplicate_handling_keeps_changed_instructions_and_images():
+def test_old_user_messages_leave_tail_and_legacy_batches_deduplicate():
     entries = [
         ContextMessage("a", {"role": "user", "content": "Inspect", "images": ["image-a"]}),
         ContextMessage("b", {"role": "user", "content": "Inspect", "images": ["image-b"]}),
         ContextMessage("c", {"role": "user", "content": "Inspect", "images": ["image-a"]}),
         ContextMessage("d", {"role": "user", "content": "Do not write"}),
     ]
-    assert [entry.message_id for entry in retained_history(entries, 3)] == ["b", "c", "d"]
+    assert [entry.message_id for entry in retained_history(entries, 3)] == ["d"]
     assert len(context_summary_batches(entries, maximum_batch_tokens=1000)[0]) == 3
 
 
@@ -117,7 +119,7 @@ def test_agent_requested_checkpoint_is_deferred_until_tool_batch_settles(tmp_pat
     remaining, changed = runtime.compress_in_turn_context(
         path, entries, current_context_tokens=140_000, status_callback=None
     )
-    assert changed and summaries == [True]
+    assert changed and summaries == []
     assert remaining[-1] == entries[-1]
     assert not runtime._context_compression_available(path)
     # The next optional checkpoint becomes available after new work, without
@@ -149,21 +151,19 @@ def test_hard_limit_bypasses_optional_cooldown(tmp_path):
     assert changed
 
 
-def test_optional_summary_failure_preserves_transcript_and_continues(tmp_path):
-    runtime, path = make_runtime(tmp_path, lambda *_: None)
+def test_optional_checkpoint_works_without_a_summary_model(tmp_path):
+    runtime, path = make_runtime(tmp_path, None)
     for index in range(50):
-        runtime.home.append_session_event(
-            path,
-            "agent_message",
-            {
-                "message": "Verified measurements. " * 300,
-                "message_id": str(index),
-            },
-        )
+        runtime.home.append_session_event(path, "agent_message", {
+            "message": "Verified measurements. " * 300, "message_id": str(index),
+        })
+    original = runtime.conversation_messages(path)
     entries = runtime.backend_conversation_entries(path)
     runtime._context_pressure[path] = ContextPressure(tokens=140_000, requested=True)
-    assert runtime.compress_in_turn_context(
-        path, entries, current_context_tokens=140_000, status_callback=None
-    ) == (entries, False)
-    assert runtime.context_compression_state(path) is None
-    assert runtime.backend_conversation_entries(path) == entries
+    remaining, changed = runtime.compress_in_turn_context(
+        path, entries, current_context_tokens=140_000, status_callback=None,
+    )
+    assert changed and remaining[-1] == entries[-1]
+    assert runtime.context_compression_state(path).version == 2
+    assert runtime.backend_conversation_entries(path) == remaining
+    assert runtime.conversation_messages(path) == original

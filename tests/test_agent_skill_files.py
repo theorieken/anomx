@@ -185,6 +185,7 @@ def test_builtin_entrypoints_and_resources_are_available(tmp_path):
     public_skills = {
         "create-dataset", "train-models", "manage-integrations", "browse-files",
         "manage-acquisition", "edit-workspace", "write-work", "create-system-models",
+        "how-to-anomaly-detection",
     }
     assert all(
         skill.system and skill.hidden for skill in skills if skill.command not in public_skills

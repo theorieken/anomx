@@ -13,8 +13,10 @@ class CompressContextTool(BaseTool):
             name="compress_context",
             description=(
                 "Request a substantial context checkpoint at a completed milestone. "
-                "The runtime summarizes older history after the entire tool batch settles, "
-                "preserving user instructions, recent complete exchanges, and original events. "
+                "After the entire tool batch settles, older history becomes at most 50 short "
+                "user/assistant excerpts and tool action labels, plus a count of older items. "
+                "Tool results and older details leave context; original events remain on disk. "
+                "Save essential constraints and evidence paths in durable notes first. "
                 "Continue the same task afterward. Skip this if you can finish directly."
             ),
             parameters={"type": "object", "properties": {}, "additionalProperties": False},

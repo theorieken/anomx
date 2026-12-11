@@ -5,7 +5,7 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any
 
-__version__ = "2.3.54"
+__version__ = "2.3.55"
 
 _EXPORTS = {
     "HysteresisDetector": "anomx.detection.detectors.hysteresis",

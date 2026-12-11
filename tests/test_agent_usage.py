@@ -376,14 +376,12 @@ def test_openai_tool_loop_compresses_and_resets_response_chain(tmp_path, monkeyp
     ) == "Done."
 
     assert "Context Optimization" in statuses
-    assert len(summary_prompts) == 1
-    assert "Earlier result" in summary_prompts[0][1]
+    assert summary_prompts == []
+    assert "Earlier result" in payloads[1]["input"][0]["content"]
     assert "previous_response_id" not in payloads[1]
     assert "## Previous Conversation" in payloads[1]["input"][0]["content"]
     assert payloads[1]["input"][-1]["type"] == "function_call_output"
-    assert [m for m in payloads[1]["input"] if m.get("role") == "user"] == [
-        m for m in payloads[0]["input"] if m.get("role") == "user"
-    ]
+    assert not [m for m in payloads[1]["input"] if m.get("role") == "user"]
     state = runtime.context_compression_state(session.path)
     assert state is not None
     assert state.last_message_id.startswith("a-")

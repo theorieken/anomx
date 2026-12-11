@@ -155,7 +155,7 @@ def test_large_tool_result_uses_file_and_keeps_original_evidence(tmp_path, monke
     assert result not in runtime.backend_conversation_messages(session.path)[1]["content"]
 
 
-def test_summary_uses_context_compression_task_model(tmp_path, monkeypatch):
+def test_history_checkpoint_does_not_resolve_context_compression_task_model(tmp_path, monkeypatch):
     runtime, session = runtime_session(tmp_path)
     selections = []
 
@@ -178,7 +178,7 @@ def test_summary_uses_context_compression_task_model(tmp_path, monkeypatch):
         status_callback=None,
     )
     assert changed
-    assert selections == ["task_context_compression_model"]
+    assert selections == []
 
 
 def test_token_pressure_alone_never_summarizes_short_history(tmp_path):
@@ -261,6 +261,7 @@ def test_in_turn_optimization_resets_openai_chain_without_summarizing_history(
         context_summarizer=no_summary,
     )
     runtime.home.set_api_key("openai", "test-key")
+    runtime.task_instructions = "Find x and keep the evidence."
     append(runtime, session, "user_message", "Find x and keep the evidence.", "u1")
     responses = iter(
         [
@@ -288,7 +289,7 @@ def test_in_turn_optimization_resets_openai_chain_without_summarizing_history(
     )
     assert backend.generate(session.path, "gpt-5.5", RuntimeCallbacks()) == "x=3"
     assert "previous_response_id" not in payloads[1]
-    assert any("Measurement x=3" in item.get("output", "") for item in payloads[1]["input"])
+    assert any("result_path" in item.get("output", "") for item in payloads[1]["input"])
     assert any(
         "Find x and keep the evidence." in item.get("content", "") for item in payloads[1]["input"]
     )

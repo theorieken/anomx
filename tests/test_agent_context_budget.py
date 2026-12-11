@@ -1,6 +1,4 @@
-"""Budgeted history compression preserves evidence and retries bounded summaries."""
-
-import re
+"""Budgeted history checkpoints preserve the tail and bound historical excerpts."""
 
 import pytest
 
@@ -49,14 +47,14 @@ def test_budgeted_tail_recovers_when_twenty_four_recent_messages_cannot_fit(tmp_
     assert 30 <= boundary < 49
     assert activities[-1]["desired_context_tokens"] == target
     assert state.context_tokens_after <= activities[-1]["target_context_tokens"]
-    assert len(requests) == 1
+    assert requests == []
     assert len(runtime.backend_conversation_entries(path)) <= 20
     assert runtime.backend_conversation_entries(path)[-1] == entries[-1]
     assert runtime.conversation_messages(path) == original
     assert AgentRuntime(runtime.home, tmp_path).backend_conversation_entries(path) == [
-        entries[0], *entries[boundary + 1:],
+        *entries[boundary + 1:],
     ]
-    assert activities[-1]["retained_message_count"] == 50 - boundary
+    assert activities[-1]["retained_message_count"] == 49 - boundary
     assert activities[-1]["compression_attempts"] == 1
     assert activities[-1]["status"] == "completed"
 
@@ -82,56 +80,47 @@ def test_budgeted_boundary_preserves_parallel_tools_and_latest_exchange():
     assert entries[len(prefix):] == latest_exchange
 
 
-def test_oversized_summary_retries_from_original_evidence_with_smaller_budget(tmp_path):
+def test_history_checkpoint_never_invokes_an_injected_summary_model(tmp_path):
     requests, activities = [], []
-
-    def summarize(system, user):
-        requests.append((system, user))
-        return "oversized " * 20_000 if len(requests) == 1 else "Verified results retained."
-
-    runtime, path = make_history(tmp_path, summarize)
+    runtime, path = make_history(
+        tmp_path, lambda *_: requests.append(True) or "oversized " * 20_000,
+    )
     runtime._context_activity_callback = activities.append
-    runtime.compress_in_turn_context(path, runtime.backend_conversation_entries(path), current_context_tokens=30_400, status_callback=None)
-
-    assert len(requests) == 2
-    budgets = [int(re.search(r"at most (\d+) tokens", system)[1]) for system, _ in requests]
-    assert budgets[1] == budgets[0] // 2
-    assert requests[0][1] == requests[1][1]
-    assert "oversized" not in requests[1][1]
-    assert runtime.context_compression_state(path).summary == "Verified results retained."
-    assert activities[-1]["compression_attempts"] == 2
-    assert activities[-1]["model_requests"] == 2
+    runtime.compress_in_turn_context(
+        path, runtime.backend_conversation_entries(path),
+        current_context_tokens=30_400, status_callback=None,
+    )
+    assert requests == []
+    state = runtime.context_compression_state(path)
+    assert state and state.version == 2
+    assert "measurement" in state.summary and "oversized" not in state.summary
+    assert activities[-1]["compression_attempts"] == 1
+    assert activities[-1]["model_requests"] == 0
     assert len([
         event for event in runtime.home.read_session_events(path)
         if event.get("payload", {}).get("type", event["type"]) == "context_compression"
     ]) == 1
 
 
-def test_failed_retries_preserve_previous_summary_and_transcript(tmp_path):
+def test_failed_checkpoint_preserves_previous_history_and_transcript(tmp_path):
     requests, activities = [], []
-    runtime, path = make_history(
-        tmp_path, lambda *_: requests.append(True) or "oversized " * 20_000,
-    )
+    runtime, path = make_history(tmp_path, lambda *_: requests.append(True), large_index=49)
     runtime.home.append_session_event(path, "context_compression", {
-        "summary": "Previously verified constraints.", "last_message_id": "m0",
+        "summary": "Previously generated summary.", "last_message_id": "m0",
     })
     previous = runtime.context_compression_state(path)
     transcript = runtime.conversation_messages(path)
     runtime._context_activity_callback = activities.append
-
-    with pytest.raises(AgentBackendError, match="after two attempts") as error:
+    with pytest.raises(AgentBackendError, match="latest complete exchange") as error:
         runtime.compress_in_turn_context(
             path, runtime.backend_conversation_entries(path),
             current_context_tokens=32_000, status_callback=None,
         )
-
     assert error.value.code == "context_compression_failed"
-    assert len(requests) == 2
+    assert requests == []
     assert runtime.context_compression_state(path) == previous
     assert runtime.conversation_messages(path) == transcript
     assert activities[-1]["status"] == "failed"
-    assert activities[-1]["compression_attempts"] == 2
-    assert activities[-1]["candidate_context_tokens"] > 32_000
 
 
 def test_irreducible_latest_message_fails_before_requesting_a_summary(tmp_path):
@@ -147,22 +136,17 @@ def test_irreducible_latest_message_fails_before_requesting_a_summary(tmp_path):
     assert runtime.conversation_messages(path) == original
 
 
-def test_cancellation_during_summary_never_commits_a_boundary(tmp_path):
+def test_cancellation_before_checkpoint_commit_never_advances_boundary(tmp_path):
     runtime, path = make_history(tmp_path, None)
-
-    def summarize(*_):
-        runtime._turn_abort_event.set()
-        return "Partial work."
-
-    runtime.context_summarizer = summarize
     entries = runtime.backend_conversation_entries(path)
     assert runtime.compress_in_turn_context(
-        path, entries, current_context_tokens=20_000, status_callback=None,
+        path, entries, current_context_tokens=30_400,
+        status_callback=lambda *_: runtime._turn_abort_event.set(),
     ) == (entries, False)
     assert runtime.context_compression_state(path) is None
 
 
-def test_repeated_optimization_preserves_original_steering_and_current_plan(tmp_path):
+def test_repeated_checkpoints_bound_old_steering_and_preserve_current_plan(tmp_path):
     runtime, path = make_history(tmp_path, lambda *_: "Verified measurements.")
     runtime.home.append_session_event(path, "plan_update", {"steps": [
         {"position": 1, "title": "Train transformer", "description": "Keep DAQ running", "is_done": False},
@@ -183,7 +167,10 @@ def test_repeated_optimization_preserves_original_steering_and_current_plan(tmp_
             current_context_tokens=30_400, status_callback=None,
         )
         restarted = AgentRuntime(runtime.home, tmp_path)
-        assert [entry.payload["content"] for entry in restarted.backend_conversation_entries(path)
-                if entry.payload.get("role") == "user"] == prompts
+        assert len(restarted.context_compression_state(path).history_items) <= 50
+        assert all(prompt in [m["content"] for m in restarted.conversation_messages(path)]
+                   for prompt in prompts)
+        assert not any(entry.payload.get("role") == "user"
+                       for entry in restarted.backend_conversation_entries(path))
         context = restarted._runtime_context(path)
         assert "Train transformer" in context and "Keep DAQ running" in context

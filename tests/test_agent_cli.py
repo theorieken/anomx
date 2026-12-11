@@ -1005,6 +1005,7 @@ def test_bundled_platform_skills_preserve_public_and_system_visibility():
     public_skills = {
         "create-dataset", "train-models", "manage-integrations", "browse-files",
         "manage-acquisition", "edit-workspace", "write-work",
+        "create-system-models", "how-to-anomaly-detection",
     }
     assert {
         skill.command for skill in skills if not skill.hidden and not skill.system

@@ -7,103 +7,113 @@ settings are ignored.
 
 ## Policy and headroom
 
-- Below 50%, keep useful history. Message count alone does not justify summarizing.
+- Below 50%, keep history. Message count alone does not justify compression.
 - From 50%, the agent can request a checkpoint at a completed milestone with
   `compress_context`. It runs after the complete tool batch has settled.
 - At 80%, automatically checkpoint older history, aiming for **20% of the input
-  budget**. Do not spend a series of model calls shaving individual old results
-  immediately before summarizing that same history.
+  budget**. History checkpoints make no model requests.
 - At 95%, or after a provider rejects its context, a safe reduction is mandatory.
   The provider recovery path retries once and never repeats executed tools.
 
 Automatic and requested checkpoints have an eight-check cooldown. The hard
 safeguard bypasses it. A failed early checkpoint preserves the transcript and can
-continue while below the hard limit; it does not start another summary on every
-iteration. A successful checkpoint leaves substantial room for new work.
+continue while below the hard limit. A successful checkpoint leaves headroom.
 
 A follow-up, crossing 50%, 80% or 95%, reaching 48 entries, or adding another 24
-entries triggers a policy evaluation. These checks do not necessarily call a
-model or change context. After cheap reductions already bring a request below
-the target, an automatic summary is unnecessary.
+entries triggers a policy evaluation. These checks do not necessarily change
+context. If tool-result externalization already brings context below the target,
+an automatic history checkpoint is unnecessary.
 
-The 20% target includes system instructions, tool schemas, working memory and
-retained conversation. User instructions and the latest complete exchange are
-protected. Exact duplicate user payloads can be deduplicated, but distinct user
-instructions and attachments are not silently discarded. When protected context
-alone makes 20% impossible, the runtime reports the minimum and attainable target
-explicitly. It still enforces the hard limit and requires the generated summary
-to fit its budget. Small context windows or unusually large standing instructions
-can therefore finish above 20%; that is a reported constraint, not hidden success.
+The 20% target includes system instructions, tool schemas, bounded history and
+retained conversation. Standing instructions and the latest complete exchange are
+protected. Older user messages, like assistant messages, become bounded excerpts;
+they are no longer retained indefinitely. Agents should save essential constraints,
+unresolved work and evidence paths in durable notes before checkpointing.
 
-Diagnostics include `desired_context_tokens`, `target_context_tokens`,
-`minimum_context_tokens`, `target_limited_by`, and `token_estimate_scale`.
-Provider usage calibrates conservative estimates; input/output usage and pending
-results inform the next request's projected size.
+A bounded history cannot guarantee that an oversized standing prompt or latest
+exchange fits. When that protected context makes 20% impossible, diagnostics report
+the minimum and attainable target. If even the hard limit cannot be met, compression
+fails without committing a new boundary.
 
-## Two reduction levels
+## Two-step history compression
 
-1. **Tool-result reduction** saves results above the tool's inline character limit
-   (normally 16,000) to files before returning them to the model. The context gets
-   a structural preview, failure/status fields and a `result_path`. Files retain
-   exact UTF-8 payloads; byte count and SHA-256 identify the original evidence.
-   This applies across tools, including extensions. Final answers are exempt.
-   Command output moves to a file before middle rows would be discarded, and the
-   `read` tool returns bounded character pages, including for very long lines.
+1. Select the oldest prefix needed to recover headroom. Prefer retaining 24 recent
+   messages, or four for a short history, then shorten the tail as necessary.
+   Always keep the latest complete exchange. Boundaries must be durable and cannot
+   split a parallel tool-call/result group.
 
-   Smaller historical results can use the configured background model when a
-   full checkpoint is not due. Calls, arguments, call IDs, roles and ordering stay
-   intact. JSON keeps its keys and types; selected list items remain in source
-   order and scalar evidence is copied exactly. Invalid or insufficient reductions
-   are rejected. An oversized historical result, or a result needed for forced
-   provider recovery, can instead become a file preview without a model call.
-   Medium results remain available to a pending history summary as evidence.
-   A single result reduction is not expected to lower the entire context to 20%.
+   Replace this prefix with visible user/assistant excerpts and tool action labels.
+   Read labels from `thought`, falling back to the existing `statement` argument.
+   Calls without either label contribute only their tool name. Tool results,
+   other arguments, private reasoning and provider transport do not enter the list.
+   Tool labels describe intent; they are not evidence of success.
 
-2. **History summarization** replaces an old prefix with rolling working memory.
-   It prefers 24 recent messages, or four for a short history, then shrinks that
-   tail to meet the token target while retaining the latest complete exchange.
-   Boundaries must be durable and cannot split a parallel tool-call/result group.
-   Each summary incorporates the prior memory and new history, preserving goals,
-   user constraints, response language, verified outcomes, completed writes,
-   failures, evidence paths and pending actions. It must not imitate tool syntax.
+2. Merge those entries with the prior bounded list. Keep the **newest 50 items** in
+   chronological order, with at most **240 characters per item**. Remove additional
+   oldest entries if the available token budget is smaller (at most 4,096 estimated
+   history tokens). Carry only a cumulative omitted-item count for everything older.
+   No model generates or merges summaries, and there is no recursive summary text.
 
-   Summary requests are batched within the background model's budget. Large
-   tool-call arguments are rendered once and split, rather than duplicated in
-   every chunk. Provider transport and raw reasoning are excluded from summary
-   requests; canonical assistant text and call/result evidence remain. Native
-   reasoning on retained exchanges remains intact in the main model's requests.
-   An oversized summary is retried once from the original evidence with a smaller
-   output budget. Failed or cancelled summaries never advance the durable boundary.
+The historical system message directly follows the main system prompt (or is the
+second system text block for providers that require that representation):
+
+```text
+These are things that you did before this (oldest to newest):
+
+- User: Inspect the pressure channels.
+- Tool (read): Reading channel metadata
+- Assistant: The latest measurements are available.
+
+and 152 more earlier items.
+```
+
+The wrapper identifies this as historical data rather than new instructions.
+Native reasoning for exchanges still in the recent tail remains provider-managed.
+
+## Tool-result handling
+
+Results above the tool's inline character limit (normally 16,000) are saved to
+files before reaching the model. Context receives a structural preview, status
+fields and a `result_path`. Files retain exact UTF-8 payloads with byte count and
+SHA-256. Command output and large `read` responses use the same bounded approach.
+
+Outside history checkpoints, individual results may still use the configured
+`task_context_compression_model` setting, displayed as **Tool Result Optimization**.
+This separate operation preserves JSON structure and scalar evidence. Invalid or
+insufficient reductions are rejected. At a history checkpoint or during provider
+recovery, result reduction uses file previews without model calls.
 
 ## Persistence and provider replay
 
-Original events are never rewritten. Version 2 `context_optimization` events
-replace individual result bodies by stable storage ID. Legacy merged-digest
-replacements are ignored. `context_compression` stores the rolling memory and its
-last incorporated durable message ID; existing boundaries remain readable.
+Original events are never rewritten. Version 2 `context_compression` events store
+`history_items`, `omitted_item_count`, a rendered `summary` for host compatibility,
+and the last incorporated durable message ID. Restarting restores the same tail
+and list. Legacy model summaries are rebuilt from the stored transcript up to their
+boundary; generated summary prose is discarded. An unavailable legacy boundary
+leaves the original conversation visible.
+
+Version 2 `context_optimization` events replace individual tool result bodies by
+stable storage ID. Legacy merged-digest replacements are ignored.
 
 All providers rebuild native calls and results: Responses function calls/outputs,
 Chat Completions assistant calls/tool messages, Messages tool-use/result blocks,
-and Ollama calls/tool messages. Provider reasoning is retained in live rebuilds
-where available. Storage and optimization metadata are excluded from wire messages.
-New executions keep provider call IDs; old executions receive stable replay IDs.
+and Ollama calls/tool messages. Storage metadata stays off the wire. Rebuilds do
+not append a synthetic user continuation or execute tools.
 
-The working memory is a separate system message or system text block labelled as
-historical context. Rebuilds do **not** append a synthetic user “continue” message
-or execute tools. Actual user requests and their roles remain unchanged.
+The constructor's `context_summarizer` and `context_summary_context_window` arguments
+remain accepted for existing platform hosts, but history checkpoints do not use them.
 
 ## Activity and limitations
 
-One activity ID moves from `check` to optimization/compression and a terminal
-result. Its metadata distinguishes individual result reduction from a history
-checkpoint and includes before/after counts, model requests and target constraints.
-The platform updates the same turn in place. Completed no-op checks can be hidden
-by the UI; errors remain visible. Inspect activity metadata when auditing savings,
-since a visible “Context optimized” label alone does not establish a full summary.
+One activity ID moves from `check` to optimization/compression and a terminal result.
+Diagnostics include before/after tokens, `model_requests`, `desired_context_tokens`,
+`target_context_tokens`, `minimum_context_tokens`, `target_limited_by`,
+`token_estimate_scale`, `history_token_budget`, `history_item_count`, and
+`omitted_item_count`. Provider usage calibrates conservative estimates.
 
 The original session log, persisted platform commentary and provider diagnostics
-serve different purposes. Context events do not constitute an exact request trace;
-logging settings and retention determine what can be reconstructed after cancellation.
+serve different purposes. Context events are not an exact request trace; logging
+settings and retention determine what can be reconstructed after cancellation.
 
 Local harness edits require a coordinated package/platform release before they
 change running cloud agents. No database migration is needed for this policy.

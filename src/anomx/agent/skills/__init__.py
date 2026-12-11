@@ -30,6 +30,7 @@ DEFAULT_PLATFORM_SKILL_COMMANDS = (
     "manage-data",
     "create-dataset",
     "train-models",
+    "how-to-anomaly-detection",
     "manage-jobs",
     "manage-integrations",
     "browse-files",
@@ -86,6 +87,8 @@ def load_builtin_skills(*, include_system: bool = False) -> tuple[Skill, ...]:
     skill_root = resource_files(BUILTIN_SKILL_PACKAGE)
     loaded: list[Skill] = []
     for resource in sorted(skill_root.iterdir(), key=lambda item: item.name):
+        if resource.name == "AGENTS.md":
+            continue
         skill: Skill | None = None
         if resource.is_dir():
             readme = _resource_readme(resource)
@@ -188,6 +191,8 @@ def sync_builtin_skills(skills_dir: Path, *, include_system: bool = False) -> No
     skill_root = resource_files(BUILTIN_SKILL_PACKAGE)
     desired_commands: set[str] = set()
     for resource in sorted(skill_root.iterdir(), key=lambda item: item.name):
+        if resource.name == "AGENTS.md":
+            continue
         source_readme = _resource_readme(resource) if resource.is_dir() else None
         if source_readme is None and not resource.name.endswith(".md"):
             continue

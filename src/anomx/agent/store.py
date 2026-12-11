@@ -264,7 +264,10 @@ TASK_MODEL_SELECTION = "standard"
 SPECIFIC_TASK_MODEL_SETTINGS: tuple[BackgroundWorkModelSetting, ...] = (
     BackgroundWorkModelSetting("task_session_naming_model", "Automatic Session Naming", "Name sessions from their conversation", TASK_MODEL_SELECTION),
     BackgroundWorkModelSetting("task_channel_analysis_model", "Automatic Channel Analysis", "Analyze channel metadata", TASK_MODEL_SELECTION),
-    BackgroundWorkModelSetting("task_context_compression_model", "Context Compression", "Summarize history and optimize tool results", TASK_MODEL_SELECTION),
+    BackgroundWorkModelSetting(
+        "task_context_compression_model", "Tool Result Optimization",
+        "Optimize individual tool results; history compression uses no model", TASK_MODEL_SELECTION,
+    ),
     BackgroundWorkModelSetting("task_system_tasks_model", "Standard System Tasks", "Default for other system tasks and unset task models", TASK_MODEL_SELECTION),
 )
 TASK_MODEL_FALLBACKS = {

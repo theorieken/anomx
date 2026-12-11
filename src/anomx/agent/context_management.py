@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import json
+from collections import deque
+from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, cast
 from uuid import uuid4
 
-from anomx.agent.base.backends import estimate_backend_context_tokens
+from anomx.agent.base.backends import estimate_backend_context_tokens, strip_thinking_tags
 from anomx.agent.store import model_context_window, model_output_token_budget
 
 HISTORY_MESSAGE_LIMIT = 48
 HISTORY_RETAINED_MESSAGES = 24
+HISTORY_ITEM_LIMIT = 50
+HISTORY_ITEM_CHARACTER_LIMIT = 240
 CONTEXT_CHECKPOINT_PERCENT = 80
 CONTEXT_TARGET_PERCENT = 20
 CONTEXT_HARD_LIMIT_PERCENT = 95
@@ -71,9 +75,10 @@ def context_pressure_prompt(tokens: int, maximum: int, *, available: bool) -> st
     return (
         f"## Context capacity\n\nApproximately {tokens} of {maximum} input tokens are in use "
         f"(output space is reserved). {guidance} {action} "
-        "Checkpoints aim for 20% capacity while preserving user instructions and the latest "
-        "complete exchange. The hard safeguard is 95%. "
-        "Preserve unresolved work and evidence paths. "
+        "Checkpoints aim for 20% capacity while preserving the latest complete exchange. "
+        "Older messages become short excerpts and tool action labels, capped at 50 items; "
+        "older details and tool results leave the model context. The hard safeguard is 95%. "
+        "Save unresolved work and evidence paths in durable notes before checkpointing. "
         "Low capacity is never a reason to claim completion or abandon the task."
     )
 
@@ -177,7 +182,7 @@ def local_tool_call_id(result: object) -> str:
 
 @dataclass(frozen=True)
 class ContextCompressionState:
-    """Rolling summary and transcript boundary persisted after a compression."""
+    """Bounded history and transcript boundary persisted after a compression."""
 
     summary: str
     last_message_id: str
@@ -187,12 +192,24 @@ class ContextCompressionState:
     target_percent: int
     context_tokens_after: int = 0
     reason: str = ""
+    version: int = 1
+    history_items: tuple[str, ...] = ()
+    omitted_item_count: int = 0
 
     @classmethod
     def from_payload(cls, payload: object) -> ContextCompressionState | None:
         if not isinstance(payload, dict):
             return None
-        summary = str(payload.get("summary") or "").strip()
+        version = int(payload.get("version") or 1)
+        history = BoundedHistory()
+        if version >= 2:
+            items = payload.get("history_items")
+            history = bounded_history(
+                (item for item in items if isinstance(item, str))
+                if isinstance(items, list) else (),
+                omitted_item_count=max(0, int(payload.get("omitted_item_count") or 0)),
+            )
+        summary = history.text if version >= 2 else str(payload.get("summary") or "").strip()
         last_message_id = str(payload.get("last_message_id") or "").strip()
         if not summary or not last_message_id:
             return None
@@ -211,6 +228,9 @@ class ContextCompressionState:
             target_percent=max(0, int(payload.get("target_percent") or 0)),
             context_tokens_after=max(0, int(payload.get("context_tokens_after") or 0)),
             reason=str(payload.get("reason") or ""),
+            version=version,
+            history_items=history.items,
+            omitted_item_count=history.omitted_item_count,
         )
 
     def to_payload(self) -> dict[str, Any]:
@@ -223,7 +243,95 @@ class ContextCompressionState:
             "target_percent": self.target_percent,
             "context_tokens_after": self.context_tokens_after,
             "reason": self.reason,
+            "version": self.version,
+            "history_items": list(self.history_items),
+            "omitted_item_count": self.omitted_item_count,
         }
+
+
+@dataclass(frozen=True)
+class BoundedHistory:
+    """Recent historical excerpts plus a count of discarded older items."""
+
+    items: tuple[str, ...] = ()
+    omitted_item_count: int = 0
+
+    @property
+    def text(self) -> str:
+        text = "These are things that you did before this (oldest to newest):"
+        if self.items:
+            text += "\n\n" + "\n".join(f"- {item}" for item in self.items)
+        if self.omitted_item_count:
+            text += f"\n\nand {self.omitted_item_count} more earlier items."
+        return text
+
+
+def bounded_history(
+    items: Iterable[str], *, omitted_item_count: int = 0, maximum_tokens: int = 4096,
+) -> BoundedHistory:
+    """Keep the newest 50 excerpts, also bounding item length and total tokens."""
+
+    kept: deque[str] = deque(maxlen=HISTORY_ITEM_LIMIT)
+    count = omitted_item_count
+    for item in items:
+        text = " ".join(item.split())
+        if not text:
+            continue
+        if len(text) > HISTORY_ITEM_CHARACTER_LIMIT:
+            text = text[:HISTORY_ITEM_CHARACTER_LIMIT - 1] + "…"
+        kept.append(text)
+        count += 1
+    while True:
+        history = BoundedHistory(tuple(kept), count - len(kept))
+        tokens = estimate_backend_context_tokens(history.text, ()) - (
+            estimate_backend_context_tokens("", ())
+        )
+        if tokens <= maximum_tokens or not kept:
+            return history
+        kept.popleft()
+
+
+def history_items(messages: Iterable[ContextMessage]) -> Iterable[str]:
+    """Extract visible messages and action labels, excluding results and reasoning."""
+
+    for message in messages:
+        payload = message.payload
+        role = payload.get("role")
+        if role not in {"user", "assistant"}:
+            continue
+        content = payload.get("content")
+        if isinstance(content, list):
+            content = "\n".join(
+                block["text"] for block in content
+                if isinstance(block, dict)
+                and block.get("type") in {"text", "input_text", "output_text"}
+                and isinstance(block.get("text"), str)
+            )
+        if isinstance(content, str):
+            text = strip_thinking_tags(content) if role == "assistant" else content
+            if text.strip():
+                yield f"{role.capitalize()}: {text}"
+        if role != "assistant":
+            continue
+        for call in payload.get("tool_calls") or ():
+            function = call.get("function") or {}
+            arguments = function.get("arguments")
+            if isinstance(arguments, str):
+                try:
+                    arguments = json.loads(arguments)
+                except ValueError:
+                    arguments = None
+            label = ""
+            if isinstance(arguments, dict):
+                for key in ("thought", "statement"):
+                    value = arguments.get(key)
+                    if isinstance(value, str) and value.strip():
+                        label = value
+                        break
+            # Extensions and old calls may have no action label. Never copy
+            # arbitrary parameters or tool results into the historical list.
+            name = function.get("name") or "unknown"
+            yield f"Tool ({name}): {label}" if label else f"Tool: {name}"
 
 
 def transient_context_message(role: str, content: object) -> ContextMessage:
@@ -517,11 +625,9 @@ def budgeted_history_compression_prefix(
 
     pending: set[str] = set()
     boundary = len(prefix)
-    protected = {id(entry) for entry in unique_user_history(entries)}
     for index in range(len(prefix), max(0, maximum_prefix)):
         entry = entries[index]
-        if id(entry) not in protected:
-            retained_tokens -= entry.estimated_tokens
+        retained_tokens -= entry.estimated_tokens
         pending.update(call["id"] for call in entry.payload.get("tool_calls", []))
         if entry.payload.get("role") == "tool":
             pending.discard(entry.payload.get("tool_call_id", ""))
@@ -545,14 +651,9 @@ def projected_context_tokens(
 
 
 def retained_history(messages: list[ContextMessage], boundary: int) -> list[ContextMessage]:
-    """Keep user instructions verbatim, including steering within a tool loop.
+    """Keep only the recent tail; older user messages are bounded excerpts too."""
 
-    User prompts are never delegated to the lossy historical summary. Retain
-    their original role and order without splitting any retained tool exchange.
-    """
-
-    protected = {id(entry) for entry in unique_user_history(messages)}
-    return [entry for entry in messages[:boundary] if id(entry) in protected] + messages[boundary:]
+    return messages[boundary:]
 
 
 def unique_user_history(messages: list[ContextMessage]) -> list[ContextMessage]:

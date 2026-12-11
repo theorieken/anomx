@@ -146,5 +146,5 @@ def test_old_failed_discovery_can_reduce_below_limit_without_repeating_tools(tmp
     assert runtime.estimate_session_context_tokens(path) < 256_000 * 0.8
     assert runtime.conversation_messages(path) == original
     assert optimized[-1].payload["tool_call_id"] == "call-18"
-    assert summaries
+    assert summaries == []
     assert runtime.context_compression_state(path).context_tokens_after <= 256_000 * 0.2
